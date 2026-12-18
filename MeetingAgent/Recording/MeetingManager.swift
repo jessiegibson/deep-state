@@ -234,7 +234,7 @@ class MeetingManager {
 
         // File import / retranscribe: inject audio transforms, surface progress.
         fileImportService.transcribe = { [weak self] url in
-            await self?.whisperTranscriber.transcribe(audioURL: url) ?? ""
+            await self?.whisperTranscriber.transcribe(audioURL: url) ?? .failed("The app is shutting down.")
         }
         fileImportService.extractAudio = { [weak self] url in
             try await self?.extractAudio(from: url) ?? nil
@@ -611,7 +611,7 @@ class MeetingManager {
 
     // MARK: - Transcription (delegates to WhisperTranscriber)
     private func transcribeAudio(audioURL: URL) async -> String {
-        await whisperTranscriber.transcribe(audioURL: audioURL)
+        await whisperTranscriber.transcribe(audioURL: audioURL).newTranscriptBody
     }
 
     // MARK: - Audio Mixing

@@ -39,6 +39,9 @@ enum AppFailure: Error, Equatable {
 
     // Import / retranscribe
     case importFailed(String)
+    case retranscribeFailed(String)
+    case retranscribeFoundNoSpeech
+    case retranscribeBatchIncomplete(failed: Int, total: Int)
 
     /// Stable identifier for grouping. Never derive this from `message` — the
     /// wording is expected to change and the bucket is not.
@@ -62,6 +65,9 @@ enum AppFailure: Error, Equatable {
         case .saveLocationDenied:    return "save_location_denied"
         case .saveFailed:            return "save_failed"
         case .importFailed:          return "import_failed"
+        case .retranscribeFailed:    return "retranscribe_failed"
+        case .retranscribeFoundNoSpeech:   return "retranscribe_no_speech"
+        case .retranscribeBatchIncomplete: return "retranscribe_batch_incomplete"
         }
     }
 
@@ -114,6 +120,12 @@ enum AppFailure: Error, Equatable {
             return "Save failed: \(detail)"
         case .importFailed(let detail):
             return detail
+        case .retranscribeFailed(let detail):
+            return "Retranscription failed — existing transcript kept. \(detail)"
+        case .retranscribeFoundNoSpeech:
+            return "No speech found — existing transcript kept"
+        case .retranscribeBatchIncomplete(let failed, let total):
+            return "\(failed) of \(total) could not be retranscribed — existing transcripts kept"
         }
     }
 }
