@@ -165,6 +165,10 @@ See `documentation/INFO_PLIST_URGENT.md` for permission setup details.
 - Speaker diarization only runs in audio-only mode (screen recording uses WhisperKit post-hoc; VAD not applied in real-time for that path)
 - Save location uses security-scoped bookmarks persisted in UserDefaults
 
+## Repository Rules
+
+- Never commit audits, reports, or research notes to GitHub. Save them in `reports/` or `research_notes/` (both git-ignored) and send them to the user directly.
+
 ## Documentation
 
 Troubleshooting guides and fix history are in `documentation/`. Key files:
