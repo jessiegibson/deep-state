@@ -8,12 +8,13 @@ import Foundation
 /// preset list can grow without a migration — an unrecognised stored value simply
 /// falls back to the default rather than producing an invalid interval.
 enum ScreenshotInterval: Double, CaseIterable, Identifiable {
+    case tenSeconds = 10
     case fifteenSeconds = 15
-    case thirtySeconds = 30
+    case twentySeconds = 20
+    case fortyFiveSeconds = 45
     case sixtySeconds = 60
-    case fiveMinutes = 300
 
-    static let `default`: ScreenshotInterval = .thirtySeconds
+    static let `default`: ScreenshotInterval = .fifteenSeconds
     static let preferenceKey = "pref_screenshot_interval"
 
     var id: Double { rawValue }
@@ -21,10 +22,11 @@ enum ScreenshotInterval: Double, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .fifteenSeconds: return "15s"
-        case .thirtySeconds:  return "30s"
-        case .sixtySeconds:   return "60s"
-        case .fiveMinutes:    return "5m"
+        case .tenSeconds:       return "10s"
+        case .fifteenSeconds:   return "15s"
+        case .twentySeconds:    return "20s"
+        case .fortyFiveSeconds: return "45s"
+        case .sixtySeconds:     return "1m"
         }
     }
 
@@ -121,6 +123,14 @@ struct ScreenshotManifest: Codable, Equatable {
     }
 
     struct Entry: Codable, Equatable {
+        /// What caused this frame to be taken. A consumer should weight these
+        /// differently: `manual` means a person decided this moment mattered, which is
+        /// a far stronger signal than a timer firing.
+        enum Trigger: String, Codable {
+            case interval
+            case manual
+        }
+
         /// Path relative to the meeting folder, e.g. "screenshots/shot_0001_000000.jpg".
         var file: String
         var index: Int
@@ -131,6 +141,34 @@ struct ScreenshotManifest: Codable, Equatable {
         var width: Int
         var height: Int
         var byteSize: Int
+        var trigger: Trigger
+
+        init(file: String, index: Int, elapsedSeconds: Double, capturedAt: Date,
+             width: Int, height: Int, byteSize: Int, trigger: Trigger = .interval) {
+            self.file = file
+            self.index = index
+            self.elapsedSeconds = elapsedSeconds
+            self.capturedAt = capturedAt
+            self.width = width
+            self.height = height
+            self.byteSize = byteSize
+            self.trigger = trigger
+        }
+
+        /// Written out rather than synthesized because a synthesized `init(from:)`
+        /// ignores property defaults and demands every key — which would make every
+        /// manifest written before `trigger` existed fail to decode.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.file = try c.decode(String.self, forKey: .file)
+            self.index = try c.decode(Int.self, forKey: .index)
+            self.elapsedSeconds = try c.decode(Double.self, forKey: .elapsedSeconds)
+            self.capturedAt = try c.decode(Date.self, forKey: .capturedAt)
+            self.width = try c.decode(Int.self, forKey: .width)
+            self.height = try c.decode(Int.self, forKey: .height)
+            self.byteSize = try c.decode(Int.self, forKey: .byteSize)
+            self.trigger = try c.decodeIfPresent(Trigger.self, forKey: .trigger) ?? .interval
+        }
     }
 
     // MARK: Coding

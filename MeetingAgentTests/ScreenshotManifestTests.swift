@@ -119,6 +119,58 @@ final class ScreenshotManifestTests: XCTestCase {
         XCTAssertEqual(decoded.schemaVersion, ScreenshotManifest.currentSchemaVersion)
     }
 
+    // MARK: - Entry.trigger
+
+    func testTriggerRoundTrips() throws {
+        var manifest = sampleManifest()
+        manifest.screenshots[1].trigger = .manual
+
+        let data = try ScreenshotManifest.encoder().encode(manifest)
+        let decoded = try ScreenshotManifest.decoder().decode(ScreenshotManifest.self, from: data)
+
+        XCTAssertEqual(decoded.screenshots[0].trigger, .interval)
+        XCTAssertEqual(decoded.screenshots[1].trigger, .manual)
+    }
+
+    func testTriggerEncodesAsItsRawValue() throws {
+        var manifest = sampleManifest()
+        manifest.screenshots[0].trigger = .manual
+        let json = try encodedJSON(manifest)
+        XCTAssertTrue(json.contains("\"trigger\" : \"manual\"") || json.contains("\"trigger\": \"manual\""),
+                      "expected a manual trigger in:\n\(json)")
+    }
+
+    func testTriggerDefaultsToInterval() {
+        let entry = ScreenshotManifest.Entry(
+            file: "screenshots/shot_0001_000000.jpg", index: 1, elapsedSeconds: 0,
+            capturedAt: startedAt, width: 100, height: 100, byteSize: 1
+        )
+        XCTAssertEqual(entry.trigger, .interval)
+    }
+
+    /// Manifests written before `trigger` existed have no such key. A synthesized
+    /// decoder would reject them outright — this is the case the hand-written
+    /// `init(from:)` on Entry exists for.
+    func testManifestWithoutTriggerStillDecodes() throws {
+        let json = """
+        {
+          "schema_version": 1,
+          "meeting": {"folder_name": "f", "started_at": "2026-08-18T14:30:00Z"},
+          "capture": {"source": "live_interval", "interval_seconds": 15,
+                      "recording_mode": "audioOnly", "deduplicated": true},
+          "screenshots": [
+            {"file": "screenshots/shot_0001_000000.jpg", "index": 1,
+             "elapsed_seconds": 0, "captured_at": "2026-08-18T14:30:00Z",
+             "width": 3024, "height": 1964, "byte_size": 284117}
+          ]
+        }
+        """
+        let decoded = try ScreenshotManifest.decoder()
+            .decode(ScreenshotManifest.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.screenshots.count, 1)
+        XCTAssertEqual(decoded.screenshots[0].trigger, .interval)
+    }
+
     func testOptionalDisplayFieldsSurviveBeingAbsent() throws {
         var manifest = sampleManifest()
         manifest.capture.displayName = nil
@@ -140,27 +192,35 @@ final class ScreenshotManifestTests: XCTestCase {
 final class ScreenshotIntervalTests: XCTestCase {
 
     func testLabelsAndSeconds() {
+        XCTAssertEqual(ScreenshotInterval.tenSeconds.label, "10s")
         XCTAssertEqual(ScreenshotInterval.fifteenSeconds.label, "15s")
-        XCTAssertEqual(ScreenshotInterval.thirtySeconds.label, "30s")
-        XCTAssertEqual(ScreenshotInterval.sixtySeconds.label, "60s")
-        XCTAssertEqual(ScreenshotInterval.fiveMinutes.label, "5m")
+        XCTAssertEqual(ScreenshotInterval.twentySeconds.label, "20s")
+        XCTAssertEqual(ScreenshotInterval.fortyFiveSeconds.label, "45s")
+        XCTAssertEqual(ScreenshotInterval.sixtySeconds.label, "1m")
 
-        XCTAssertEqual(ScreenshotInterval.fifteenSeconds.seconds, 15)
-        XCTAssertEqual(ScreenshotInterval.fiveMinutes.seconds, 300)
+        XCTAssertEqual(ScreenshotInterval.tenSeconds.seconds, 10)
+        XCTAssertEqual(ScreenshotInterval.sixtySeconds.seconds, 60)
     }
 
     /// `UserDefaults.double(forKey:)` returns 0 for an unset key. A zero interval would
     /// spin the capture loop, so it must resolve to the default instead.
     func testUnsetPreferenceResolvesToDefault() {
-        XCTAssertEqual(ScreenshotInterval.resolve(storedValue: 0), .thirtySeconds)
+        XCTAssertEqual(ScreenshotInterval.resolve(storedValue: 0), .fifteenSeconds)
         XCTAssertEqual(ScreenshotInterval.resolve(storedValue: 0), ScreenshotInterval.default)
     }
 
     /// A value written by a build with a different preset list must not crash or
     /// produce an invalid interval.
     func testUnknownStoredValueResolvesToDefault() {
-        XCTAssertEqual(ScreenshotInterval.resolve(storedValue: 7), .thirtySeconds)
-        XCTAssertEqual(ScreenshotInterval.resolve(storedValue: -30), .thirtySeconds)
+        XCTAssertEqual(ScreenshotInterval.resolve(storedValue: 7), .fifteenSeconds)
+        XCTAssertEqual(ScreenshotInterval.resolve(storedValue: -30), .fifteenSeconds)
+    }
+
+    /// 30s and 5m were presets before this list; anyone holding one of those values
+    /// must land on the default rather than on an invalid interval.
+    func testRetiredPresetsFallBackToDefault() {
+        XCTAssertEqual(ScreenshotInterval.resolve(storedValue: 30), .fifteenSeconds)
+        XCTAssertEqual(ScreenshotInterval.resolve(storedValue: 300), .fifteenSeconds)
     }
 
     func testKnownStoredValuesRoundTrip() {

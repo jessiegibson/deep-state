@@ -465,10 +465,37 @@ struct RecordingView: View {
             .disabled(manager.isRecording || manager.isImporting)
             .opacity(manager.isRecording || manager.isImporting ? 0.5 : 1.0)
 
-            if manager.isRecording && manager.screenshotsEnabled {
-                Text("\(manager.screenshotCount) CAPTURED")
+            // On-demand capture. Available for the whole recording, including with the
+            // interval switched off — the shortcut is the useful form, since reaching
+            // this window means leaving whatever was worth capturing.
+            if manager.isRecording {
+                HStack(spacing: NBDesign.smallPadding) {
+                    Button("CAPTURE NOW") {
+                        Task { await manager.captureScreenshotNow() }
+                    }
                     .font(NBDesign.captionFont)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(NBDesign.background)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(NBDesign.secondaryAccent)
+                    .overlay(Rectangle().stroke(NBDesign.border, lineWidth: NBDesign.thinBorder))
+                    .buttonStyle(.plain)
+                    .disabled(manager.isStopping)
+
+                    if manager.screenshotHotkeyActive {
+                        Text(GlobalHotkey.defaultDisplayName)
+                            .font(NBDesign.captionFont)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+
+                    if manager.screenshotsEnabled {
+                        Text("\(manager.screenshotCount) CAPTURED")
+                            .font(NBDesign.captionFont)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             if let note = manager.screenshotNote {
