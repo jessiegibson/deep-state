@@ -77,8 +77,10 @@ Do not paste your Apple ID password or API key into this chat. Run these yoursel
   (usually 5 to 30 minutes).
 - Answer export compliance: the ITSAppUsesNonExemptEncryption=NO key should make
   this automatic. If still prompted, the app uses standard HTTPS only, which is exempt.
-- Add the audioanalyticsd sandbox-exception explanation to the App Review / test
-  notes so review does not flag the mach-lookup entitlement.
+- Do not add an audioanalyticsd note to the App Review / test notes. That
+  mach-lookup exception was removed and must not be re-added: it fails App Store
+  Connect validation with error 90285. The App Sandbox stays on. See
+  REGRESSION_REGISTER.md L1, L15b and L19.
 - Assign internal testers (no review needed) to test immediately. External testers
   require a Beta App Review pass first.
 
