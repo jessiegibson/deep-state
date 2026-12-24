@@ -75,8 +75,11 @@ Verified ready:
   all present (some via INFOPLIST_KEY_* build settings merged by GENERATE_INFOPLIST_FILE,
   some in MeetingAgent/Info.plist).
 - Entitlements: sandbox, audio input, camera, calendars, user-selected files,
-  network client, iCloud (CloudDocuments), and the required audioanalyticsd
-  mach-lookup exception. The audioanalyticsd note should be repeated in App Review notes.
+  network client, and iCloud (CloudDocuments).
+- The audioanalyticsd mach-lookup exception was removed on 2026-08-04 and must not
+  be re-added: it fails App Store Connect validation with error 90285. Its absence
+  is correct, and it needs no App Review note. The App Sandbox stays on. See
+  REGRESSION_REGISTER.md L1, L15b and L19.
 - PrivacyInfo.xcprivacy present with UserDefaults and FileTimestamp reason codes.
 
 Fixed today (2026-06-25):
