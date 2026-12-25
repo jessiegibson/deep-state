@@ -771,8 +771,8 @@ a product than vetting and integrating a new third-party library.
 **Model.** pyannote-v4 (community-1): segmentation + embedding + clustering as one CoreML
 pipeline, on Apple Silicon / ANE.
 
-**Platform floor.** macOS 13.0+ / iOS 16.0+ — both under this project's existing macOS 14+
-floor, so no deployment-target change.
+**Platform floor.** macOS 13.0+ / iOS 16.0+ — both far under this project's macOS 26.0 /
+iOS 26.0 floor, so no deployment-target change.
 
 **Licensing.** SDK is MIT/Apache-2.0. The underlying pyannote weights are **CC-BY-4.0**, which
 requires attribution — a credits or About-screen line. Not a blocker for commercial use, but
