@@ -175,6 +175,7 @@ class StorageManager: ObservableObject {
         notes: String,
         audioURL: URL? = nil,
         videoURL: URL? = nil,
+        extraVideoURLs: [URL] = [],
         screenshots: ScreenshotPayload? = nil
     ) throws -> URL {
         guard let root = rootURL else {
@@ -213,6 +214,10 @@ class StorageManager: ObservableObject {
         // Copy video
         if let videoURL = videoURL, FileManager.default.fileExists(atPath: videoURL.path) {
             try FileManager.default.copyItem(at: videoURL, to: meetingFolder.appendingPathComponent("video.mov"))
+        }
+        // Later parts of a paused recording whose parts could not be merged.
+        for (index, url) in extraVideoURLs.enumerated() {
+            try FileManager.default.copyItem(at: url, to: meetingFolder.appendingPathComponent("video-\(index + 2).mov"))
         }
 
         if let screenshots {

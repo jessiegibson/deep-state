@@ -8,6 +8,7 @@ enum AppView { case record, library }
 
 struct ContentView: View {
     var manager: MeetingManager
+    @StateObject private var calendar = CalendarManager.shared
     @State private var activeView: AppView = .record
     @State private var isSettingsOpen = false
 
@@ -56,6 +57,23 @@ struct ContentView: View {
         }
         .frame(minWidth: 640, minHeight: 480, alignment: .top)
         .background(NBDesign.background)
+        // Here rather than in RecordingView, which is unmounted while the Library is
+        // open: a due auto-start would be missed, then fire later out of nowhere.
+        .onChange(of: calendar.shouldAutoStart) { autoStartIfDue() }
+        .onChange(of: manager.isBusy) { autoStartIfDue() }
+    }
+
+    /// Runs a calendar auto-start. One that comes due while the previous recording is
+    /// still being saved waits for it; one that comes due mid-recording is dropped, so
+    /// it can't fire by surprise when that recording ends.
+    private func autoStartIfDue() {
+        guard calendar.shouldAutoStart else { return }
+        let alreadyRecording = manager.isStarting || (manager.isRecording && !manager.isStopping)
+        guard alreadyRecording || !manager.isBusy else { return }
+        calendar.shouldAutoStart = false
+        guard !alreadyRecording else { return }
+        activeView = .record
+        Task { await manager.start() }
     }
 
     @ViewBuilder
@@ -108,13 +126,6 @@ struct RecordingView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .onChange(of: calendar.shouldAutoStart) { _, firing in
-            guard firing, !manager.isRecording else { return }
-            calendar.shouldAutoStart = false
-            Task {
-                await manager.start()
-            }
-        }
     }
 
     private var recorderContent: some View {
@@ -151,8 +162,8 @@ struct RecordingView: View {
                     }
                 }
             }
-            .disabled(manager.isRecording || manager.isImporting)
-            .opacity(manager.isRecording || manager.isImporting ? 0.5 : 1.0)
+            .disabled(manager.isBusy)
+            .opacity(manager.isBusy ? 0.5 : 1.0)
             .task(id: manager.recordingMode) {
                 if manager.recordingMode == .screenAndAudio {
                     await manager.refreshAvailableDisplays()
@@ -191,8 +202,8 @@ struct RecordingView: View {
                         }
                     }
                 }
-                .disabled(manager.isRecording || manager.isImporting)
-                .opacity(manager.isRecording || manager.isImporting ? 0.5 : 1.0)
+                .disabled(manager.isBusy)
+                .opacity(manager.isBusy ? 0.5 : 1.0)
             }
 
             // Call audio (Audio Only): also record what plays through the Mac, so the
@@ -234,8 +245,8 @@ struct RecordingView: View {
                 // Only the control is locked mid-recording. The note below stays at
                 // full strength: it appears when the far side has stopped being
                 // captured, which is precisely when it must not be greyed out.
-                .disabled(manager.isRecording || manager.isImporting)
-                .opacity(manager.isRecording || manager.isImporting ? 0.5 : 1.0)
+                .disabled(manager.isBusy)
+                .opacity(manager.isBusy ? 0.5 : 1.0)
 
                 if let note = manager.systemAudioNote {
                     Text("NO CALL AUDIO — \(note)".uppercased())
@@ -280,7 +291,7 @@ struct RecordingView: View {
             }
 
             // Upcoming Calendar Events (hidden while recording or when not authorized)
-            if !manager.isRecording && !manager.isImporting && calendar.authorizationStatus == .granted && !calendar.todayEvents.isEmpty {
+            if !manager.isBusy && calendar.authorizationStatus == .granted && !calendar.todayEvents.isEmpty {
                 upcomingEventsPanel
             }
 
@@ -397,15 +408,15 @@ struct RecordingView: View {
                         Task { await manager.importFiles() }
                     }
                     .buttonStyle(NBButtonStyle(color: NBDesign.surface, textColor: NBDesign.foreground))
-                    .disabled(manager.isImporting || manager.savedFolderURL == nil)
+                    .disabled(manager.isBusy || manager.savedFolderURL == nil)
 
-                    Button("START RECORDING") {
+                    Button(manager.isStopping ? "SAVING…" : "START RECORDING") {
                         Task {
                             await manager.start()
                         }
                     }
                     .buttonStyle(NBButtonStyle(color: NBDesign.foreground, textColor: NBDesign.background))
-                    .disabled(manager.isImporting)
+                    .disabled(manager.isBusy)
                 }
                 Spacer()
             }
@@ -462,8 +473,8 @@ struct RecordingView: View {
             }
             // The interval is fixed for the duration of a recording — changing it
             // partway would make the manifest's stated interval a lie.
-            .disabled(manager.isRecording || manager.isImporting)
-            .opacity(manager.isRecording || manager.isImporting ? 0.5 : 1.0)
+            .disabled(manager.isBusy)
+            .opacity(manager.isBusy ? 0.5 : 1.0)
 
             // On-demand capture. Available for the whole recording, including with the
             // interval switched off — the shortcut is the useful form, since reaching

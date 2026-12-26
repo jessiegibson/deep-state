@@ -48,9 +48,11 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
     /// Finalization handshake state. `didFinishRecording` guards the case where the
     /// delegate fires *before* `finalizeAndStop()` starts awaiting, which would
     /// otherwise park the continuation forever.
-    private var recordingFinishedContinuation: CheckedContinuation<Void, Never>?
+    /// A list because a stop can arrive while a pause is still finalizing: with a single
+    /// slot the second waiter replaced the first, which then never resumed.
+    private var recordingFinishedContinuations: [CheckedContinuation<Void, Never>] = []
     private var didFinishRecording = false
-    private var recordingFailure: Error?
+    private(set) var recordingFailure: Error?
 
     var isCapturing: Bool { stream != nil }
 
@@ -249,15 +251,16 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
         defer { timeoutTask.cancel() }
 
         await withCheckedContinuation { continuation in
-            self.recordingFinishedContinuation = continuation
+            self.recordingFinishedContinuations.append(continuation)
         }
     }
 
-    /// Resumes the finalization waiter exactly once. MainActor-isolated, so the
+    /// Resumes each finalization waiter exactly once. MainActor-isolated, so the
     /// delegate callbacks and the timeout task can't double-resume.
     private func resumeFinalizationWaiter() {
-        recordingFinishedContinuation?.resume()
-        recordingFinishedContinuation = nil
+        let waiting = recordingFinishedContinuations
+        recordingFinishedContinuations = []
+        waiting.forEach { $0.resume() }
     }
 
     /// Concatenates paused recording segments into a single MOV via composition.

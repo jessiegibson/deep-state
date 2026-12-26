@@ -731,7 +731,7 @@ Rules that follow from this:
 
 - Call `registerScreenshotHotkey()` only after `isRecording = true`.
 - Anything that sets `isRecording = false` must release the shortcut and stop
-  `ScreenshotCapture`. Where no stop path runs, that is `endScreenshotSession()`.
+  `ScreenshotCapture`. Only the stop paths and a failed start may do it (L24).
 - Pick screenshot displays through `screenshotDisplayID()`, never
   `selectedDisplayID` directly. Pass an on-demand display to `captureNow(displayID:)`; storing
   it would move interval capture to that screen.
@@ -739,6 +739,41 @@ Rules that follow from this:
 **Guard:** `PointerDisplayTests` covers the display lookup only. By hand, with two displays:
 record in Audio Only and press ⌃⌘S with the pointer on each screen. Then stop a Screen +
 Audio recording from the macOS menu bar and check that ⌃⌘S works in other apps again.
+
+---
+
+### L24. A recording that died kept the mic on, and overlapping recordings lost data — FIXED 2026-12-25
+
+When a Screen + Audio stream died (stopped from the macOS menu bar, display unplugged), the
+error handlers just set `isRecording = false`. The parallel mic engine kept running with the UI
+showing START RECORDING, and nothing captured could be saved.
+
+Separately, `isRecording` clears before transcription, so a new recording could start while the
+last one was still being saved. Both use the same temp files, notes and staged screenshots, and
+each deleted the other's.
+
+Rules that follow from this:
+
+- A dead capture goes through `stopAndTranscribe(interruptedBy:)`. Never end a recording by
+  setting `isRecording = false` from an error handler.
+- Save whatever survives, and say what didn't: an unreadable segment is dropped, the mic is
+  saved even with no video at all, and segments that won't merge are saved as `video.mov`,
+  `video-2.mov`, …
+- The mic WAV is one file across pauses. If any segment is missing, place the others with
+  `alignedSystemAudio(from:)`; starting them at zero shifts the far side of the call.
+- `start()` and `importFiles()` are guarded by `isBusy`, not `isRecording`. Allowing overlap
+  would need per-recording temp files, notes and screenshot staging first.
+- Move a finished segment with `closeSegment()`. Pause used to leave `lastRecordingURL` set, so
+  stopping while paused saved the last segment twice.
+- `startCapture()` can finish after a STOP. Anything that awaits it must check that the
+  recording is still on, and shut the stream down if not (`stillRecordingAfterCaptureStart`).
+- Auto-start is handled in `ContentView`, which stays mounted, not in `RecordingView`.
+- Finalization can have two waiters (STOP during PAUSE), so `ScreenRecorder` keeps a list.
+
+**Guard:** `SegmentTests` covers dropping unreadable segments and placing audio at an offset. By hand: stop a Screen +
+Audio recording from the menu bar and check that it is saved and the orange mic indicator goes
+out. Then pause a recording, stop it while paused, and check the video isn't doubled. Then press
+RESUME and STOP in quick succession and check that the screen-capture indicator goes out.
 
 ---
 
