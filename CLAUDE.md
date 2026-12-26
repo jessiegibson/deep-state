@@ -95,15 +95,17 @@ changes and the imports silently stop matching. See REGRESSION_REGISTER.md.
 ```
 
 **Dependencies**:
-- **WhisperKit** (SPM, tracks `main` branch) — Offline speech-to-text using OpenAI Whisper models
-- **ScreenCaptureKit** — Screen/audio recording (requires macOS 14+)
-- **Speech framework** — Real-time live transcription + `SFVoiceAnalytics` for speaker diarization
+- **WhisperKit** (SPM, `argmaxinc/argmax-oss-swift` pinned to `exactVersion 1.0.0`) — Offline speech-to-text using OpenAI Whisper models
+- **ScreenCaptureKit** — Screen/audio recording
+- **Speech framework** — `SpeechAnalyzer`/`SpeechTranscriber` as the on-device transcription fallback on macOS, and `SFSpeechRecognizer` for live transcription on iOS
 - **AVFoundation** — Audio extraction and processing
 
 ## Platform Requirements
 
-- macOS 14.0+ (ScreenCaptureKit requirement)
-- Xcode 15+ / Swift 5.0
+- **macOS 26.0+, Apple Silicon only.** The macOS targets set `ARCHS = arm64`; no x86_64 slice is built. These are two separate constraints: macOS 26 Tahoe still runs on four Intel Macs (2019 16-inch MacBook Pro, 2020 four-port 13-inch MacBook Pro, 2020 iMac, 2019 Mac Pro), so the deployment target alone would not have excluded them. Tahoe is the last macOS release to support Intel at all.
+- **iOS/iPadOS 26.0+**
+- Xcode 26+ (required by the macOS 26 SDK) / Swift 5.0 language mode
+- No `#available` checks remain in the codebase. Every API the app uses is unconditionally present at this floor — if you add a gate, something is wrong with the assumption, not the gate.
 - Bundle ID: `com.soloai.deepState` — **shared by both targets**. The macOS and iOS apps are a single App Store Connect record with two platforms (Universal Purchase), which requires an identical bundle ID on both. Do not give the targets separate IDs.
 - iCloud container: `iCloud.soloai.MeetingAgent` (shared by both targets; intentionally independent of the bundle IDs)
 - App Sandbox enabled with entitlements for: microphone, camera, calendar, file access, network

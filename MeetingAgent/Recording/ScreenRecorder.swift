@@ -110,11 +110,9 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
 
     /// Begins capturing the main display to `url`.
     func startCapture(to url: URL) async throws {
-        if #available(macOS 14.0, *) {
-            if !CGPreflightScreenCaptureAccess() {
-                throw NSError(domain: "ScreenRecorder", code: 1,
-                              userInfo: [NSLocalizedDescriptionKey: "Screen Recording permission required. Check System Settings → Privacy & Security → Screen Recording"])
-            }
+        if !CGPreflightScreenCaptureAccess() {
+            throw NSError(domain: "ScreenRecorder", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "Screen Recording permission required. Check System Settings → Privacy & Security → Screen Recording"])
         }
 
         // Tear down any stale stream from a previous failed attempt

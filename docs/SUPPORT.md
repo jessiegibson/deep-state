@@ -22,8 +22,8 @@ There is no account to create, no server of ours to sign in to, and we never rec
 
 | Platform | Requirement |
 | --- | --- |
-| Mac | macOS 15.6 or later. Screen recording requires macOS 14 or later. |
-| iPhone / iPad | iOS or iPadOS 18.0 or later. Audio recording only — screen recording is a Mac feature. |
+| Mac | macOS 26 (Tahoe) or later, on an Apple Silicon Mac (M1 or newer). Intel Macs are not supported, including the few that can run macOS 26. |
+| iPhone / iPad | iOS or iPadOS 26 or later. Audio recording only — screen recording is a Mac feature. |
 | Storage | Space for your recordings, plus a few hundred megabytes for the on-device transcription model. |
 | Network | Needed once, to download the transcription model. Recording and transcribing work offline after that. |
 

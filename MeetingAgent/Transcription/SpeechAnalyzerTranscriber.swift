@@ -6,15 +6,12 @@ import Speech
 /// File-based transcription through the modern Speech stack — `SpeechAnalyzer` plus a
 /// `SpeechTranscriber` module — introduced in macOS 26.
 ///
-/// This is the replacement for `SFSpeechRecognizer`, which Apple now treats as legacy.
-/// It runs fully on-device, has no 1-minute request ceiling, and takes an `AVAudioFile`
-/// directly instead of streaming a URL request.
+/// This replaced `SFSpeechRecognizer`, which Apple treats as legacy. It runs fully
+/// on-device, has no 1-minute request ceiling, and takes an `AVAudioFile` directly
+/// instead of streaming a URL request.
 ///
-/// The app's deployment target is macOS 15.6, so this whole type is gated behind
-/// `@available(macOS 26.0, *)` and `WhisperTranscriber` falls back to
-/// `SFSpeechRecognizer` on anything older. Once the deployment target reaches 26 the
-/// legacy path — and this availability dance — can be deleted outright.
-@available(macOS 26.0, *)
+/// Needs no availability gating: the deployment target is macOS 26.0, so the whole
+/// API is unconditionally present.
 enum SpeechAnalyzerTranscriber {
 
     /// Transcribes an audio file. Returns nil when the device or locale isn't
