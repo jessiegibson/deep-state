@@ -45,7 +45,12 @@ final class WhisperTranscriber {
     }
 
     /// Transcribes an audio file. Tries WhisperKit, then SpeechAnalyzer.
-    func transcribe(audioURL: URL) async -> String {
+    ///
+    /// The caller must hold any security scope `audioURL` needs for the whole call —
+    /// both engines open the file themselves.
+    func transcribe(audioURL: URL) async -> TranscriptionOutcome {
+        // Why WhisperKit produced no verdict; nil once it has read the audio cleanly.
+        var whisperFailure: String?
         if let whisper = whisper {
             do {
                 print("Transcribing audio file with WhisperKit...")
@@ -61,32 +66,31 @@ final class WhisperTranscriber {
                         : formatted
                     if !text.isEmpty {
                         print("WhisperKit transcription successful: \(text.count) characters")
-                        return text
+                        return .text(text)
                     }
                     print("WhisperKit: audio contained no speech, trying SpeechAnalyzer fallback...")
                 } else {
                     print("WhisperKit: No speech detected, trying SpeechAnalyzer fallback...")
                 }
             } catch {
+                whisperFailure = error.localizedDescription
                 print("WhisperKit error: \(error.localizedDescription), trying SpeechAnalyzer fallback...")
             }
         } else {
+            whisperFailure = "The AI model is not loaded."
             print("WhisperKit not loaded, using SpeechAnalyzer fallback...")
         }
 
         // Fallback: Apple's on-device SpeechAnalyzer.
         onStatus?("Transcribing with Apple Speech (fallback)...")
         if let appleSpeechResult = await transcribeWithSpeechAnalyzer(audioURL: audioURL) {
-            return appleSpeechResult
+            return .text(appleSpeechResult)
         }
 
-        // Both engines ran and neither found speech. If WhisperKit was loaded and
-        // returned cleanly, the audio really is silent — say so plainly rather than
-        // claiming the transcriber is broken.
-        if whisper != nil {
-            return "_No speech was detected in this recording._"
-        }
-        return "Transcription failed - both WhisperKit and SpeechAnalyzer unavailable"
+        // Only a clean WhisperKit run earns "no speech". A loaded model that *threw*
+        // (an unreadable file, say) has no opinion about what the audio contains.
+        if let whisperFailure { return .failed(whisperFailure) }
+        return .noSpeech
     }
 
     /// Apple's on-device fallback, used when WhisperKit is unloaded or finds nothing.

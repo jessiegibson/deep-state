@@ -14,6 +14,7 @@
 		7411909B504CB06F58E03E9F /* MeetingRecordSectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DEA4275438256ED7FEA48A /* MeetingRecordSectionTests.swift */; };
 		A1B2C3D400010000000000B1 /* ScreenshotManifestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400010000000000E1 /* ScreenshotManifestTests.swift */; };
 		A1B2C3D400020000000000B2 /* FrameSignatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400020000000000E2 /* FrameSignatureTests.swift */; };
+		A24E7C5D1F0B4E6A9C3D2201 /* RetranscribeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A24E7C5D1F0B4E6A9C3D2202 /* RetranscribeTests.swift */; };
 		B752697C09EF44CF2633E9B9 /* TranscriptFormatterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4023EDE6698552DFBB8072A2 /* TranscriptFormatterTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -32,27 +33,28 @@
 		119B0A2A30597C2E00FAE159 /* Deep State Meeting Agent Mobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Deep State Meeting Agent Mobile.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		4023EDE6698552DFBB8072A2 /* TranscriptFormatterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TranscriptFormatterTests.swift; sourceTree = "<group>"; };
 		574A487EF53B10F0B5B41EC6 /* MeetingAgentTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MeetingAgentTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		B8DEA4275438256ED7FEA48A /* MeetingRecordSectionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeetingRecordSectionTests.swift; sourceTree = "<group>"; };
 		A1B2C3D400010000000000E1 /* ScreenshotManifestTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScreenshotManifestTests.swift; sourceTree = "<group>"; };
 		A1B2C3D400020000000000E2 /* FrameSignatureTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FrameSignatureTests.swift; sourceTree = "<group>"; };
+		A24E7C5D1F0B4E6A9C3D2202 /* RetranscribeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RetranscribeTests.swift; sourceTree = "<group>"; };
+		B8DEA4275438256ED7FEA48A /* MeetingRecordSectionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeetingRecordSectionTests.swift; sourceTree = "<group>"; };
 		B9BE699DDE809F2A9D50F2D4 /* SummaryTemplateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SummaryTemplateTests.swift; sourceTree = "<group>"; };
 		F608AEBE50DF7C39E657B667 /* AudioRecorderSettingsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AudioRecorderSettingsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		11FE815A2F233A7600D6AE57 /* Exceptions for "MeetingAgent" folder in "Deep State Meeting Agent Desktop" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = 11FE81422F23393D00D6AE57 /* Deep State Meeting Agent Desktop */;
-		};
 		11D292FF2F64DE3B00B76594 /* Exceptions for "deep-state" folder in "Deep State Meeting Agent Mobile" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
 			target = 11D292EB2F64DE3B00B76594 /* Deep State Meeting Agent Mobile */;
+		};
+		11FE815A2F233A7600D6AE57 /* Exceptions for "MeetingAgent" folder in "Deep State Meeting Agent Desktop" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 11FE81422F23393D00D6AE57 /* Deep State Meeting Agent Desktop */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -106,6 +108,7 @@
 			isa = PBXGroup;
 			children = (
 				4023EDE6698552DFBB8072A2 /* TranscriptFormatterTests.swift */,
+				A24E7C5D1F0B4E6A9C3D2202 /* RetranscribeTests.swift */,
 				B9BE699DDE809F2A9D50F2D4 /* SummaryTemplateTests.swift */,
 				F608AEBE50DF7C39E657B667 /* AudioRecorderSettingsTests.swift */,
 				B8DEA4275438256ED7FEA48A /* MeetingRecordSectionTests.swift */,
@@ -305,6 +308,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B752697C09EF44CF2633E9B9 /* TranscriptFormatterTests.swift in Sources */,
+				A24E7C5D1F0B4E6A9C3D2201 /* RetranscribeTests.swift in Sources */,
 				1134D9168D02127FAABC44F1 /* SummaryTemplateTests.swift in Sources */,
 				2D71FA4A39CD453FA2F5A412 /* AudioRecorderSettingsTests.swift in Sources */,
 				7411909B504CB06F58E03E9F /* MeetingRecordSectionTests.swift in Sources */,
@@ -332,7 +336,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "deep-state/deep-state.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20260922;
+				CURRENT_PROJECT_VERSION = 20261217;
 				DEVELOPMENT_TEAM = 472CR4BT3B;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
@@ -341,8 +345,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Deep State Meeting Agent";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Meeting Agent needs microphone access to record audio.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Meeting Agent uses speech recognition for live transcription.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Deep State records your voice through the microphone so your meetings are saved and transcribed on this device.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Deep State turns your recorded meeting audio into a transcript on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -378,7 +382,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "deep-state/deep-state.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20260922;
+				CURRENT_PROJECT_VERSION = 20261217;
 				DEVELOPMENT_TEAM = 472CR4BT3B;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
@@ -387,8 +391,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Deep State Meeting Agent";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Meeting Agent needs microphone access to record audio.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Meeting Agent uses speech recognition for live transcription.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Deep State records your voice through the microphone so your meetings are saved and transcribed on this device.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Deep State turns your recorded meeting audio into a transcript on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -557,7 +561,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 20260922;
+				CURRENT_PROJECT_VERSION = 20261217;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = MeetingAgent/Assets.xcassets;
 				ENABLE_APP_SANDBOX = YES;
@@ -582,8 +586,8 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Access your calendar to automatically title recordings and suggest speaker names from attendees.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs microphone access to record audio.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This app uses Speech Recognition to create transcripts from the meeting content.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Deep State records your voice through the microphone so your meetings are saved and transcribed on this Mac.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Deep State turns your recorded meeting audio into a transcript on this device.";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -625,7 +629,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 20260922;
+				CURRENT_PROJECT_VERSION = 20261217;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = MeetingAgent/Assets.xcassets;
 				ENABLE_APP_SANDBOX = YES;
@@ -650,8 +654,8 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Access your calendar to automatically title recordings and suggest speaker names from attendees.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs microphone access to record audio.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This app uses Speech Recognition to create transcripts from the meeting content.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Deep State records your voice through the microphone so your meetings are saved and transcribed on this Mac.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Deep State turns your recorded meeting audio into a transcript on this device.";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

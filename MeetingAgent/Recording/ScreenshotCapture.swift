@@ -272,12 +272,12 @@ final class ScreenshotCapture {
         frames.append(CapturedFrame(
             url: url,
             index: index,
+            trigger: trigger,
             elapsed: seconds,
             capturedAt: Date(),
             width: image.width,
             height: image.height,
-            byteSize: data.count,
-            trigger: trigger
+            byteSize: data.count
         ))
         lastSavedSignature = signature
         onCountChanged?(frames.count)
