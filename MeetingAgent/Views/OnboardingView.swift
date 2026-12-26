@@ -94,7 +94,7 @@ struct OnboardingView: View {
 
             VersionFooter()
         }
-        .frame(width: 480, height: 420)
+        .frame(width: 480, height: 520)
         .background(NBDesign.background)
         .onAppear {
             micGranted = manager.microphonePermissionStatus() == .granted
@@ -127,7 +127,7 @@ struct OnboardingView: View {
         permissionStep(
             icon: "mic.fill",
             title: "MICROPHONE",
-            description: "Deep State records meeting audio on this Mac so it can be saved and transcribed locally.\nmacOS will ask for your permission next.",
+            description: "Records your voice through the microphone, so your side of the meeting is saved and transcribed on this Mac.\nmacOS will ask for your permission next.",
             isGranted: micGranted
         )
     }
@@ -135,8 +135,14 @@ struct OnboardingView: View {
     private var screenRecordingStep: some View {
         permissionStep(
             icon: "rectangle.dashed.badge.record",
-            title: "SCREEN RECORDING",
-            description: "Used only when you choose Screen + Audio mode, to record the screen you pick into a video file saved on your Mac.\nmacOS will ask for your permission next.",
+            title: "SCREEN & DEVICE AUDIO",
+            description: "macOS covers three features with one permission. Each runs only while you record, and every file stays in your save folder.",
+            uses: [
+                PermissionUse(icon: "video", label: "SCREEN RECORDING", text: "A video of the display you pick. Screen + Audio mode only."),
+                PermissionUse(icon: "photo.on.rectangle", label: "SCREENSHOTS", text: "Still images of your screen at a set interval. Only when Screenshots is ON."),
+                PermissionUse(icon: "speaker.wave.2", label: "DEVICE AUDIO", text: "Sound playing on this Mac, such as other people on a call. Both modes.")
+            ],
+            footnote: "Optional. Without it, Audio Only still records your microphone.\nmacOS will ask for your permission next.",
             isGranted: screenGranted
         )
     }
@@ -145,7 +151,7 @@ struct OnboardingView: View {
         permissionStep(
             icon: "waveform",
             title: "SPEECH RECOGNITION",
-            description: "Turns your recorded audio into a live transcript. Transcription runs on this device.\nmacOS will ask for your permission next.",
+            description: "Turns your recorded audio into a transcript. Transcription runs on this device.\nmacOS will ask for your permission next.",
             isGranted: speechGranted
         )
     }
@@ -250,13 +256,25 @@ struct OnboardingView: View {
 
     // MARK: - Reusable Permission Step
 
+    /// One thing a single system permission is used for. The Screen & System Audio
+    /// Recording grant covers three separate features, and App Review guideline 5.1.1
+    /// expects each to be named, not hidden behind the word "screen recording".
+    struct PermissionUse: Identifiable {
+        let icon: String
+        let label: String
+        let text: String
+        var id: String { label }
+    }
+
     private func permissionStep(
         icon: String,
         title: String,
         description: String,
+        uses: [PermissionUse] = [],
+        footnote: String? = nil,
         isGranted: Bool
     ) -> some View {
-        VStack(spacing: 16) {
+        VStack(spacing: uses.isEmpty ? 16 : 12) {
             Image(systemName: icon)
                 .font(.system(size: 48))
 
@@ -267,6 +285,36 @@ struct OnboardingView: View {
                 .font(NBDesign.bodyFont)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
+
+            // Each use the permission covers gets its own row, so the user sees
+            // screen video, still screenshots, and device audio as separate things
+            // rather than one blanket "screen recording" grant.
+            if !uses.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(uses) { use in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: use.icon)
+                                .frame(width: 20)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(use.label)
+                                    .font(NBDesign.captionFont)
+                                Text(use.text)
+                                    .font(NBDesign.captionFont.weight(.regular))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let footnote {
+                Text(footnote)
+                    .font(NBDesign.captionFont)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+            }
 
             if isGranted {
                 HStack(spacing: 8) {
