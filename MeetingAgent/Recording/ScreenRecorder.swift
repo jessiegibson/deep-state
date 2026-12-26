@@ -48,9 +48,11 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
     /// Finalization handshake state. `didFinishRecording` guards the case where the
     /// delegate fires *before* `finalizeAndStop()` starts awaiting, which would
     /// otherwise park the continuation forever.
-    private var recordingFinishedContinuation: CheckedContinuation<Void, Never>?
+    /// A list because a stop can arrive while a pause is still finalizing: with a single
+    /// slot the second waiter replaced the first, which then never resumed.
+    private var recordingFinishedContinuations: [CheckedContinuation<Void, Never>] = []
     private var didFinishRecording = false
-    private var recordingFailure: Error?
+    private(set) var recordingFailure: Error?
 
     var isCapturing: Bool { stream != nil }
 
@@ -82,6 +84,24 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
               let screenNumber = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
         else { return options.first?.id }
         return options.first { $0.id == screenNumber }?.id ?? options.first?.id
+    }
+
+    /// The display the mouse pointer is on: the best available answer to "which screen
+    /// is the user looking at" while another app is frontmost. Needs no permission.
+    static func displayUnderPointer() -> CGDirectDisplayID? {
+        let screens = NSScreen.screens.compactMap { screen -> (id: CGDirectDisplayID, frame: CGRect)? in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            else { return nil }
+            return (number.uint32Value, screen.frame)
+        }
+        return display(at: NSEvent.mouseLocation, in: screens)
+    }
+
+    /// `NSMouseInRect` rather than `CGRect.contains`: a pointer pushed against the top
+    /// of a screen reports `y == maxY`, which `contains` counts as outside.
+    nonisolated static func display(at point: CGPoint,
+                                    in screens: [(id: CGDirectDisplayID, frame: CGRect)]) -> CGDirectDisplayID? {
+        screens.first { NSMouseInRect(point, $0.frame, false) }?.id
     }
 
     /// Resolves a display and builds a content filter that excludes this app's own
@@ -231,15 +251,16 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
         defer { timeoutTask.cancel() }
 
         await withCheckedContinuation { continuation in
-            self.recordingFinishedContinuation = continuation
+            self.recordingFinishedContinuations.append(continuation)
         }
     }
 
-    /// Resumes the finalization waiter exactly once. MainActor-isolated, so the
+    /// Resumes each finalization waiter exactly once. MainActor-isolated, so the
     /// delegate callbacks and the timeout task can't double-resume.
     private func resumeFinalizationWaiter() {
-        recordingFinishedContinuation?.resume()
-        recordingFinishedContinuation = nil
+        let waiting = recordingFinishedContinuations
+        recordingFinishedContinuations = []
+        waiting.forEach { $0.resume() }
     }
 
     /// Concatenates paused recording segments into a single MOV via composition.

@@ -62,6 +62,50 @@ final class RetranscribeTests: XCTestCase {
         XCTAssertEqual(read(TranscriptFile.backupName), original)
     }
 
+    func testRepeatedRetranscribesKeepEveryVersion() async {
+        _ = await retranscribe(returning: .text("Second."))
+        _ = await retranscribe(returning: .text("Third."))
+        XCTAssertEqual(read(TranscriptFile.backupName), original)
+        XCTAssertEqual(read("transcript.previous-2.md"),
+                       original.replacingOccurrences(of: "Original words.", with: "Second."))
+        XCTAssertEqual(read(TranscriptFile.name),
+                       original.replacingOccurrences(of: "Original words.", with: "Third."))
+    }
+
+    func testIdenticalVersionIsBackedUpOnce() async {
+        _ = await retranscribe(returning: .text("Original words."))
+        _ = await retranscribe(returning: .text("Original words."))
+        XCTAssertEqual(read(TranscriptFile.backupName), original)
+        XCTAssertNil(read("transcript.previous-2.md"))
+    }
+
+    /// Summaries are model-written Markdown, so they can contain separators and
+    /// headings that look like the file's own.
+    func testSummarySurvivesRetranscribe() async throws {
+        let summary = "\n\n---\n\n## Summary (General)\n\nBudget agreed.\n\n---\n\n## Transcript quality\n\nGood."
+        try write(original + summary)
+        _ = await retranscribe(returning: .text("New words."))
+        XCTAssertEqual(read(TranscriptFile.name),
+                       original.replacingOccurrences(of: "Original words.", with: "New words.") + summary)
+    }
+
+    func testSummaryWithoutTranscriptStaysLast() {
+        XCTAssertEqual(
+            TranscriptFile.replacingTranscriptSection(in: "# T\n\n---\n\n## Summary (General)\n\nShort.", with: "Words."),
+            "# T\n\n---\n\n## Transcript\n\nWords.\n\n---\n\n## Summary (General)\n\nShort.")
+    }
+
+    /// A kept summary describes the old transcript, so it must not feed the next one.
+    func testRemovingSummaryKeepsTitleNotesAndTranscript() {
+        XCTAssertEqual(TranscriptSheetViewModel.removingSummary(from: original + "\n\n---\n\n## Summary (General)\n\nOld."), original)
+        XCTAssertEqual(TranscriptSheetViewModel.removingSummary(from: original), original)
+    }
+
+    func testSummaryPastedIntoNotesDoesNotRemoveTranscript() {
+        let pasted = original.replacingOccurrences(of: "Ship it.", with: "Last time:\n\n---\n\n## Summary (General)\n\nOld.")
+        XCTAssertEqual(TranscriptSheetViewModel.removingSummary(from: pasted), pasted)
+    }
+
     func testPlaceholderDoesNotReplaceBackup() throws {
         try TranscriptFile.replaceTranscript(in: folder, with: TranscriptionOutcome.noSpeechPlaceholder)
         try TranscriptFile.replaceTranscript(in: folder, with: "Recovered.")

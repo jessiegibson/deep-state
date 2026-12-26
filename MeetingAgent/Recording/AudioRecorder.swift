@@ -89,7 +89,14 @@ final class AudioRecorder {
         }
 
         engine.prepare()
-        try engine.start()
+        do {
+            try engine.start()
+        } catch {
+            // Without this the configuration observer stays live, and the next device
+            // change would switch the mic on with no recording to switch it off.
+            stop()
+            throw error
+        }
         return tempURL
     }
 
@@ -243,8 +250,19 @@ final class AudioRecorder {
     }
 
     func resume() throws {
-        isPausedByUser = false
-        try engine?.start()
+        do {
+            try engine?.start()
+            isPausedByUser = false
+        } catch {
+            // Still paused: the next device change must not switch the mic on.
+            pause()
+            throw error
+        }
+    }
+
+    /// Length of the WAV so far, or nil when the mic isn't being recorded.
+    var recordedSeconds: Double? {
+        audioFile.map { Double($0.length) / $0.processingFormat.sampleRate }
     }
 
     /// Stops the engine, removes the tap, and closes the file handle.

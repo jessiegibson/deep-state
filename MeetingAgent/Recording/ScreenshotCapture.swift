@@ -34,6 +34,7 @@ final class ScreenshotCapture {
         let width: Int
         let height: Int
         let byteSize: Int
+        let displayName: String
     }
 
     // MARK: Tuning
@@ -73,7 +74,9 @@ final class ScreenshotCapture {
 
     private var captureTask: Task<Void, Never>?
     private var interval: TimeInterval = ScreenshotInterval.default.seconds
-    private var lastSavedSignature: FrameSignature?
+    /// Per display, so an on-demand shot of another screen doesn't make the next
+    /// interval frame look new.
+    private var lastSavedSignatures: [CGDirectDisplayID: FrameSignature] = [:]
 
     // Elapsed clock. Paused spans are accumulated and subtracted so offsets match the
     // audio timeline, which also excludes paused time.
@@ -108,7 +111,7 @@ final class ScreenshotCapture {
         captureTask = nil
         isEnabled = false
         frames = []
-        lastSavedSignature = nil
+        lastSavedSignatures = [:]
         self.startedAt = startedAt
         accumulatedPause = 0
         pausedAt = nil
@@ -177,7 +180,7 @@ final class ScreenshotCapture {
         let seconds = interval
         captureTask = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.captureOne(trigger: .interval)
+                await self?.captureOne(trigger: .interval, displayID: self?.selectedDisplayID)
                 do {
                     try await Task.sleep(for: .seconds(seconds))
                 } catch {
@@ -196,12 +199,16 @@ final class ScreenshotCapture {
     /// moment matters, and "it resembles the previous frame" is not grounds to
     /// discard what they asked for. The frame is marked `manual` in the manifest so a
     /// consumer can tell a human's choice from a timer tick.
-    func captureNow() async {
+    ///
+    /// The display is passed in rather than stored, so grabbing a shot of one screen
+    /// does not move interval capture over to it.
+    func captureNow(displayID: CGDirectDisplayID?) async {
         guard startedAt != nil else { return }   // only meaningful during a recording
-        await captureOne(trigger: .manual)
+        await captureOne(trigger: .manual, displayID: displayID)
     }
 
-    private func captureOne(trigger: ScreenshotManifest.Entry.Trigger) async {
+    private func captureOne(trigger: ScreenshotManifest.Entry.Trigger,
+                            displayID: CGDirectDisplayID?) async {
         guard frames.count < Self.maxFrames else {
             onStatus?("Screenshot limit reached (\(Self.maxFrames)) — capture stopped.")
             isEnabled = false
@@ -211,7 +218,7 @@ final class ScreenshotCapture {
         }
 
         do {
-            let (filter, display) = try await ScreenRecorder.makeContentFilter(displayID: selectedDisplayID)
+            let (filter, display) = try await ScreenRecorder.makeContentFilter(displayID: displayID)
 
             let config = SCStreamConfiguration()
             let scale = min(1.0, Double(Self.maxPixelDimension) / Double(max(display.width, display.height)))
@@ -221,14 +228,15 @@ final class ScreenshotCapture {
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter,
                                                                    configuration: config)
 
-            // Record which display these frames came from, for the manifest.
+            // The session's display, for the manifest, is the first one captured. Each
+            // frame also carries its own, since on-demand shots can come from another.
             if displayName == nil {
                 displayName = ScreenRecorder.localizedName(for: display.displayID)
                 displayWidth = config.width
                 displayHeight = config.height
             }
 
-            try save(image, trigger: trigger)
+            try save(image, trigger: trigger, displayID: display.displayID)
             onStatus?(nil)
         } catch {
             // A single failed capture is not worth stopping over — the next tick may
@@ -240,7 +248,8 @@ final class ScreenshotCapture {
 
     /// Encodes and writes `image`, unless it is near-identical to the last frame that
     /// was actually saved.
-    private func save(_ image: CGImage, trigger: ScreenshotManifest.Entry.Trigger) throws {
+    private func save(_ image: CGImage, trigger: ScreenshotManifest.Entry.Trigger,
+                      displayID: CGDirectDisplayID) throws {
         let signature = FrameSignature.make(from: image)
 
         // A signature that could not be built means we cannot judge similarity. Keep
@@ -248,7 +257,7 @@ final class ScreenshotCapture {
         // A manual capture skips the check entirely — see `captureNow()`.
         if trigger == .interval,
            let signature,
-           !ScreenshotDedup.isDistinct(signature, from: lastSavedSignature) {
+           !ScreenshotDedup.isDistinct(signature, from: lastSavedSignatures[displayID]) {
             return
         }
 
@@ -277,9 +286,10 @@ final class ScreenshotCapture {
             capturedAt: Date(),
             width: image.width,
             height: image.height,
-            byteSize: data.count
+            byteSize: data.count,
+            displayName: ScreenRecorder.localizedName(for: displayID)
         ))
-        lastSavedSignature = signature
+        lastSavedSignatures[displayID] = signature
         onCountChanged?(frames.count)
     }
 

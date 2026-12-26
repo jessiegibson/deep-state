@@ -142,9 +142,13 @@ struct ScreenshotManifest: Codable, Equatable {
         var height: Int
         var byteSize: Int
         var trigger: Trigger
+        /// The display this frame shows. Can differ from `CaptureInfo.displayName` for
+        /// on-demand frames. Absent in extracted frames and older manifests.
+        var displayName: String?
 
         init(file: String, index: Int, elapsedSeconds: Double, capturedAt: Date,
-             width: Int, height: Int, byteSize: Int, trigger: Trigger = .interval) {
+             width: Int, height: Int, byteSize: Int, trigger: Trigger = .interval,
+             displayName: String? = nil) {
             self.file = file
             self.index = index
             self.elapsedSeconds = elapsedSeconds
@@ -153,6 +157,7 @@ struct ScreenshotManifest: Codable, Equatable {
             self.height = height
             self.byteSize = byteSize
             self.trigger = trigger
+            self.displayName = displayName
         }
 
         /// Written out rather than synthesized because a synthesized `init(from:)`
@@ -168,6 +173,7 @@ struct ScreenshotManifest: Codable, Equatable {
             self.height = try c.decode(Int.self, forKey: .height)
             self.byteSize = try c.decode(Int.self, forKey: .byteSize)
             self.trigger = try c.decodeIfPresent(Trigger.self, forKey: .trigger) ?? .interval
+            self.displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
         }
     }
 

@@ -115,6 +115,15 @@ class MeetingManager {
     /// Guards against a second STOP while finalization is still in flight — two
     /// concurrent stops race on the same stream and corrupt the recording.
     private(set) var isStopping = false
+    private(set) var isStarting = false
+    /// A resume in flight. Counts as busy even after a STOP: until it settles it may
+    /// still bring up a capture stream that has to be shut down again.
+    private var isResuming = false
+
+    /// Whether a new recording or import has to wait. A recording is not over when
+    /// `isRecording` clears: transcribing and saving still use the shared temp files,
+    /// notes and staged screenshots, which a new recording would overwrite.
+    var isBusy: Bool { isRecording || isStarting || isResuming || isStopping || isImporting }
     private let whisperTranscriber = WhisperTranscriber()
 
     // Audio-only capture + file import helpers
@@ -149,6 +158,9 @@ class MeetingManager {
     var meetingTitle = ""
     var meetingLibrary: [MeetingRecord] = []
     private var recordingSegments: [URL] = []
+    /// Where each resumed segment begins on the mic's timeline, in seconds. Lets call
+    /// audio be placed correctly when a segment before it is missing.
+    private var segmentStarts: [URL: Double] = [:]
     private var segmentCounter = 0
 
     // MARK: - Screenshots
@@ -191,29 +203,8 @@ class MeetingManager {
             self?.status = .progress(message)
         }
 
-        // Screen-capture stream/recorder failures stop recording and report status.
-        // In Audio Only mode the stream is just the system-audio source: losing it
-        // must not end the recording, the mic keeps going.
-        screenRecorder.onStreamStopped = { [weak self] error in
-            guard let self else { return }
-            // In Audio Only the stream exists purely to capture system audio, so
-            // losing it downgrades the recording to mic-only rather than ending it.
-            if self.audioOnlySystemCapture {
-                self.noteSystemAudioLost(error)
-                return
-            }
-            self.status = .failure(.streamStopped(error.localizedDescription))
-            self.isRecording = false
-        }
-        screenRecorder.onRecorderError = { [weak self] error in
-            guard let self else { return }
-            if self.audioOnlySystemCapture {
-                self.noteSystemAudioLost(error)
-                return
-            }
-            self.status = .failure(.recorderError(error.localizedDescription))
-            self.isRecording = false
-        }
+        screenRecorder.onStreamStopped = { [weak self] error in self?.captureDied(error) }
+        screenRecorder.onRecorderError = { [weak self] error in self?.captureDied(error) }
 
         // Audio-only capture drives the visualizer.
         audioRecorder.onAmplitudes = { [weak self] bars in
@@ -307,6 +298,10 @@ class MeetingManager {
 
     // MARK: - Recording Logic
     func start() async {
+        guard !isBusy else { return }
+        isStarting = true
+        defer { isStarting = false }
+
         // Pre-fill title and attendees from the selected calendar event (if any).
         // Only overwrite the title if the user hasn't typed a custom one.
         let cal = CalendarManager.shared
@@ -330,6 +325,7 @@ class MeetingManager {
 
         status = .progress("Starting…")
         recordingSegments = []
+        segmentStarts = [:]
         segmentCounter = 0
         isPaused = false
         prepareScreenshots()
@@ -350,12 +346,15 @@ class MeetingManager {
             try await screenRecorder.startCapture(to: url)
             startMicrophoneAlongsideScreen(permitted: micPermitted)
             isRecording = true
+            registerScreenshotHotkey()
             // After the stream and the mic are up, so no frame catches a permission
             // prompt mid-air.
             await startScreenshotsIfEnabled()
             // Never let a missing mic pass unnoticed — it's the difference between
             // recording the meeting and recording silence.
             status = .recording(mode: recordingMode, micNote: micStatusNote)
+            // A recorder that failed before `isRecording` was set reported to nobody.
+            if let failure = screenRecorder.recordingFailure { captureDied(failure) }
         } catch {
             status = .failure(.captureStartFailed(error.localizedDescription))
             print("Start error: \(error)")
@@ -406,7 +405,24 @@ class MeetingManager {
         }
     }
     
-    func stopAndTranscribe() async {
+    /// The capture stream or its recorder failed on its own.
+    private func captureDied(_ error: Error) {
+        guard !isStopping else { return }   // the stop path reports its own failures
+        // In Audio Only the stream exists purely to capture system audio, so losing it
+        // downgrades the recording to mic-only rather than ending it.
+        if recordingMode == .audioOnly {
+            noteSystemAudioLost(error)
+            return
+        }
+        // Not capturing means paused, or already torn down: nothing has been lost.
+        guard isRecording, screenRecorder.isCapturing else { return }
+        print("[MeetingManager] screen capture died, saving what was recorded: \(error)")
+        // The normal stop path, so the mic is switched off and the recording is saved.
+        Task { await stopAndTranscribe(interruptedBy: error) }
+    }
+
+    /// `interruptedBy` is set when the capture died rather than the user pressing STOP.
+    func stopAndTranscribe(interruptedBy interruption: Error? = nil) async {
         if recordingMode == .audioOnly {
             await stopAudioOnly()
             return
@@ -424,10 +440,17 @@ class MeetingManager {
         await screenshotCapture.stop()
         releaseScreenshotHotkey()
 
+        // Stop capture and wait for the recording output to finish writing the MOV before
+        // reading it. A failure costs this segment, not the mic or earlier segments.
+        var captureFailure = interruption
         do {
-            // Stop capture and wait for the recording output to finish writing the
-            // MOV before reading it.
             try await screenRecorder.finalizeAndStop()
+        } catch {
+            print("[MeetingManager] finalization failed: \(error)")
+            captureFailure = captureFailure ?? error
+        }
+
+        do {
             // Stop the parallel mic tap in lockstep with the screen capture.
             var micURL: URL?
             if screenMicURL != nil {
@@ -444,49 +467,53 @@ class MeetingManager {
             }
             isRecording = false
 
-            if let currentURL = lastRecordingURL {
-                recordingSegments.append(currentURL)
-            }
+            closeSegment()
 
-            guard !recordingSegments.isEmpty else {
-                status = .failure(.noRecordingFound)
-                return
-            }
-
-            // A zero-byte or missing file means finalization didn't produce anything.
-            // Report that plainly instead of letting AVFoundation surface it later as
-            // a cryptic "Cannot Open / media may be damaged" error.
-            recordingSegments = recordingSegments.filter { url in
-                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
-                let size = (attrs?[.size] as? NSNumber)?.intValue ?? 0
-                if size == 0 {
-                    print("[MeetingManager] discarding empty segment \(url.lastPathComponent)")
-                    return false
-                }
-                return true
-            }
-
-            guard !recordingSegments.isEmpty else {
-                status = .failure(.recordingEmpty)
-                return
+            // An unreadable file means finalization didn't produce anything. Drop it
+            // here instead of letting AVFoundation surface it later as a cryptic
+            // "Cannot Open / media may be damaged" error.
+            let segments = await Self.readableSegments(recordingSegments)
+            var videoNote = captureFailure.map { "screen video is incomplete (\($0.localizedDescription))" }
+            // Set when the video's audio no longer lines up with the mic's from the start.
+            var needsAlignment = false
+            if segments.count < recordingSegments.count {
+                needsAlignment = true
+                videoNote = videoNote ?? "part of the screen recording could not be read"
             }
 
             // Merge segments if the recording was paused and resumed
-            let videoURL: URL
-            if recordingSegments.count > 1 {
+            var videoURL = segments.first
+            var extraVideoURLs: [URL] = []
+            if segments.count > 1 {
                 status = .progress("Merging recording segments…")
-                videoURL = try await screenRecorder.mergeSegments(recordingSegments)
-            } else {
-                videoURL = recordingSegments[0]
+                do {
+                    videoURL = try await screenRecorder.mergeSegments(segments)
+                } catch {
+                    print("[MeetingManager] merge failed, saving the segments separately: \(error)")
+                    extraVideoURLs = Array(segments.dropFirst())
+                    needsAlignment = true
+                    videoNote = videoNote ?? "the paused parts could not be joined, so they are separate videos"
+                }
             }
 
-            status = .progress("Extracting audio…")
-            let systemAudioURL = try await extractAudio(from: videoURL)
+            var systemAudioURL: URL?
+            if let videoURL {
+                status = .progress("Extracting audio…")
+                systemAudioURL = needsAlignment
+                    ? try? await alignedSystemAudio(from: segments)
+                    : try await extractAudio(from: videoURL)
+            }
 
             // Two independent sources: system audio (inside the MOV) and the mic
             // (its own WAV). Mix whichever we actually got into one track.
             status = .progress("Mixing audio…")
             let audioURL = try await combineAudioSources(system: systemAudioURL, mic: micURL)
+
+            guard videoURL != nil || audioURL != nil else {
+                status = .failure(captureFailure.map { .streamStopped($0.localizedDescription) } ?? .recordingEmpty)
+                isNotesSheetOpen = false
+                return
+            }
 
             let transcriptText: String
             if let audioURL {
@@ -499,12 +526,12 @@ class MeetingManager {
             }
 
             status = .progress("Saving files…")
-            saveTranscript(text: transcriptText, videoURL: videoURL, audioURL: audioURL)
+            saveTranscript(text: transcriptText, videoURL: videoURL, audioURL: audioURL,
+                           extraVideoURLs: extraVideoURLs)
 
             // Cleanup segment files and any merged/intermediate temp files
             for url in recordingSegments { try? FileManager.default.removeItem(at: url) }
-            if recordingSegments.count > 1 { try? FileManager.default.removeItem(at: videoURL) }
-            for url in [audioURL, systemAudioURL, micURL].compactMap({ $0 }) {
+            for url in [videoURL, audioURL, systemAudioURL, micURL].compactMap({ $0 }) {
                 try? FileManager.default.removeItem(at: url)
             }
             recordingSegments = []
@@ -514,14 +541,11 @@ class MeetingManager {
             if let note = micStatusNote, case .success(let saved) = status {
                 status = .success("\(saved) — no mic audio (\(note))")
             }
+            if let videoNote, case .success(let saved) = status {
+                status = .success("\(saved) — \(videoNote)")
+            }
 
         } catch {
-            // The mic engine is stopped mid-`do`; if we threw before that, stop it here
-            // so a failed save doesn't leave the microphone running.
-            if screenMicURL != nil {
-                audioRecorder.stop()
-                screenMicURL = nil
-            }
             let ns = error as NSError
             status = .failure(.processingFailed(
                 description: error.localizedDescription,
@@ -534,6 +558,28 @@ class MeetingManager {
         }
     }
     
+    /// Moves the segment being recorded into `recordingSegments`, exactly once.
+    /// Leaving `lastRecordingURL` set made a stop while paused save the last segment twice.
+    private func closeSegment() {
+        guard let url = lastRecordingURL else { return }
+        recordingSegments.append(url)
+        lastRecordingURL = nil
+    }
+
+    /// The files AVFoundation can actually open, in order. An SCRecordingOutput that
+    /// failed leaves a file with data in it but no index, so a size check is not enough.
+    static func readableSegments(_ urls: [URL]) async -> [URL] {
+        var readable: [URL] = []
+        for url in urls {
+            if (try? await AVURLAsset(url: url).load(.isReadable)) == true {
+                readable.append(url)
+            } else {
+                print("[MeetingManager] discarding unreadable segment \(url.lastPathComponent)")
+            }
+        }
+        return readable
+    }
+
     // MARK: - Pause / Resume
     func pauseRecording() async {
         guard isRecording, !isPaused else { return }
@@ -550,10 +596,9 @@ class MeetingManager {
                 } catch {
                     print("[MeetingManager] system audio segment failed on pause: \(error)")
                 }
-                if let url = lastRecordingURL {
-                    recordingSegments.append(url)
-                    lastRecordingURL = nil
-                }
+                // Stopped while that was in flight: the stop path owns the recording now.
+                guard isRecording, !isStopping else { return }
+                closeSegment()
             }
             audioRecorder.pause()
             amplitudes = Array(repeating: 0.1, count: 5)
@@ -563,14 +608,15 @@ class MeetingManager {
             do {
                 // Finalize the current segment file before pausing.
                 try await screenRecorder.finalizeAndStop()
+                // Stopped while that was in flight: the stop path owns the recording now.
+                guard isRecording, !isStopping else { return }
                 // Pause the mic too, so its WAV stays aligned with the video segments.
                 if screenMicURL != nil { audioRecorder.pause() }
-                if let url = lastRecordingURL {
-                    recordingSegments.append(url)
-                }
+                closeSegment()
                 isPaused = true
                 status = .paused
             } catch {
+                guard isRecording, !isStopping else { return }
                 // The recording is still running, so screenshots should be too.
                 screenshotCapture.resume()
                 status = .failure(.pauseFailed(error.localizedDescription))
@@ -579,7 +625,9 @@ class MeetingManager {
     }
 
     func resumeRecording() async {
-        guard isRecording, isPaused else { return }
+        guard isRecording, isPaused, !isStopping, !isResuming else { return }
+        isResuming = true
+        defer { isResuming = false }
 
         if recordingMode == .audioOnly {
             do {
@@ -587,8 +635,9 @@ class MeetingManager {
                 if audioOnlySystemCapture {
                     segmentCounter += 1
                     await startSystemAudioSegment()
+                    guard await stillRecordingAfterCaptureStart() else { return }
                 }
-                try audioRecorder.resume()
+                try await resumeMicrophone()
                 screenshotCapture.resume()
                 isPaused = false
                 status = .recording(mode: recordingMode, micNote: nil)
@@ -599,19 +648,43 @@ class MeetingManager {
             segmentCounter += 1
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("temp_rec_\(segmentCounter).mov")
-            self.lastRecordingURL = url
             do {
                 screenRecorder.captureSystemAudio = shouldRecordSystemAudio
                 screenRecorder.audioOnlyCapture = false
                 screenRecorder.selectedDisplayID = selectedDisplayID
                 try await screenRecorder.startCapture(to: url)
-                if screenMicURL != nil { try audioRecorder.resume() }
+                guard await stillRecordingAfterCaptureStart() else { return }
+                lastRecordingURL = url
+                segmentStarts[url] = audioRecorder.recordedSeconds
+                if screenMicURL != nil { try await resumeMicrophone() }
                 screenshotCapture.resume()
                 isPaused = false
                 status = .recording(mode: recordingMode, micNote: micStatusNote)
             } catch {
                 status = .failure(.resumeFailed(error.localizedDescription))
             }
+        }
+    }
+
+    /// False if STOP was pressed while a resume was bringing capture back up. The stop
+    /// path may have run before the stream existed, so it has to be shut down here.
+    private func stillRecordingAfterCaptureStart() async -> Bool {
+        if isRecording, !isStopping { return true }
+        try? await screenRecorder.finalizeAndStop()
+        return false
+    }
+
+    /// Restarts the mic after capture. If it can't, capture is closed again: the
+    /// recording stays paused, and must not go on filming behind a PAUSED label.
+    private func resumeMicrophone() async throws {
+        do {
+            try audioRecorder.resume()
+        } catch {
+            if screenRecorder.isCapturing {
+                try? await screenRecorder.finalizeAndStop()
+                if isRecording, !isStopping { closeSegment() }
+            }
+            throw error
         }
     }
 
@@ -661,10 +734,11 @@ class MeetingManager {
             return system
         case (nil, let mic?):
             // Mic only (e.g. the capture had no system audio) — still needs M4A.
-            return try? await audioRecorder.convertToM4A(from: mic)
+            // If that fails keep the WAV: it may be all there is.
+            return (try? await audioRecorder.convertToM4A(from: mic)) ?? mic
         case (let system?, let mic?):
             do {
-                return try await mixAudioFiles([system, mic])
+                return try await Self.mixAudioFiles([(system, 0), (mic, 0)], to: "mixed_audio.m4a")
             } catch {
                 print("[MeetingManager] audio mix failed, using system audio only: \(error)")
                 return system
@@ -673,11 +747,11 @@ class MeetingManager {
     }
 
     /// Mixes several audio files down to one M4A, all starting at t=0.
-    private func mixAudioFiles(_ urls: [URL]) async throws -> URL {
+    static func mixAudioFiles(_ sources: [(url: URL, start: Double)], to filename: String) async throws -> URL {
         let composition = AVMutableComposition()
         var inputParameters: [AVMutableAudioMixInputParameters] = []
 
-        for url in urls {
+        for (url, start) in sources {
             let asset = AVURLAsset(url: url)
             guard let sourceTrack = try await asset.loadTracks(withMediaType: .audio).first,
                   let track = composition.addMutableTrack(
@@ -688,7 +762,8 @@ class MeetingManager {
             let duration = try await asset.load(.duration)
             guard duration.isValid, duration > .zero else { continue }
             try track.insertTimeRange(
-                CMTimeRange(start: .zero, duration: duration), of: sourceTrack, at: .zero
+                CMTimeRange(start: .zero, duration: duration), of: sourceTrack,
+                at: CMTime(seconds: start, preferredTimescale: 48_000)
             )
 
             let params = AVMutableAudioMixInputParameters(track: track)
@@ -705,7 +780,7 @@ class MeetingManager {
         audioMix.inputParameters = inputParameters
 
         let outputURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mixed_audio.m4a")
+            .appendingPathComponent(filename)
         try? FileManager.default.removeItem(at: outputURL)
 
         guard let exportSession = AVAssetExportSession(
@@ -720,6 +795,28 @@ class MeetingManager {
     }
 
     // MARK: - Audio Extraction
+    /// The call audio of every segment in one file, each at the point on the mic's
+    /// timeline where it was recorded. Segments with no known start follow the one before.
+    private func alignedSystemAudio(from segments: [URL]) async throws -> URL {
+        var durations: [Double] = []
+        for url in segments {
+            durations.append(try await AVURLAsset(url: url).load(.duration).seconds)
+        }
+        let starts = Self.placements(knownStarts: segments.map { segmentStarts[$0] }, durations: durations)
+        return try await Self.mixAudioFiles(Array(zip(segments, starts)), to: "extracted_audio.m4a")
+    }
+
+    /// Never earlier than the end of the previous segment: the mic's timeline falls behind
+    /// if its device drops out, and overlapping segments would talk over each other.
+    static func placements(knownStarts: [Double?], durations: [Double]) -> [Double] {
+        var end = 0.0
+        return zip(knownStarts, durations).map { known, duration in
+            let start = max(known ?? end, end)
+            end = start + duration
+            return start
+        }
+    }
+
     private func extractAudio(from videoURL: URL) async throws -> URL? {
         let asset = AVURLAsset(url: videoURL)
         
@@ -772,6 +869,7 @@ class MeetingManager {
     // MARK: - Import & Retranscribe (delegates to FileImportService)
 
     func importFiles() async {
+        guard !isBusy else { return }
         await fileImportService.importFiles()
     }
 
@@ -791,7 +889,7 @@ class MeetingManager {
 
 
     // MARK: - Save Logic
-    func saveTranscript(text: String, videoURL: URL? = nil, audioURL: URL? = nil) {
+    func saveTranscript(text: String, videoURL: URL? = nil, audioURL: URL? = nil, extraVideoURLs: [URL] = []) {
         let screenshots = screenshotPayload()
 
         // `withScopedAccess` returns nil for exactly one reason — the security-scoped
@@ -809,6 +907,7 @@ class MeetingManager {
                     notes: self.meetingNotes,
                     audioURL: audioURL,
                     videoURL: videoURL,
+                    extraVideoURLs: extraVideoURLs,
                     screenshots: screenshots
                 )
             }
@@ -853,6 +952,7 @@ class MeetingManager {
         // Started *before* the mic engine: an audio engine that is already running
         // makes ScreenCaptureKit compete as a HAL client (`_StartIO` error 35).
         recordingSegments = []
+        segmentStarts = [:]
         segmentCounter = 0
         lastRecordingURL = nil
         systemAudioNote = nil
@@ -866,6 +966,7 @@ class MeetingManager {
             self.audioOnlyURL = wavURL
 
             isRecording = true
+            registerScreenshotHotkey()
             isPaused = false
             meetingNotes = ""
             isNotesSheetOpen = true
@@ -913,6 +1014,7 @@ class MeetingManager {
             screenRecorder.selectedDisplayID = selectedDisplayID
             try await screenRecorder.startCapture(to: url)
             lastRecordingURL = url
+            segmentStarts[url] = audioRecorder.recordedSeconds
             systemAudioNote = nil
             return true
         } catch {
@@ -944,15 +1046,9 @@ class MeetingManager {
         } catch {
             print("[MeetingManager] system audio finalization failed: \(error)")
         }
-        if let url = lastRecordingURL {
-            recordingSegments.append(url)
-            lastRecordingURL = nil
-        }
+        closeSegment()
 
-        let segments = recordingSegments.filter { url in
-            let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
-            return ((attrs?[.size] as? NSNumber)?.intValue ?? 0) > 0
-        }
+        let segments = await Self.readableSegments(recordingSegments)
         defer {
             for url in recordingSegments { try? FileManager.default.removeItem(at: url) }
             recordingSegments = []
@@ -963,11 +1059,15 @@ class MeetingManager {
         }
 
         do {
-            let movURL = segments.count > 1
-                ? try await screenRecorder.mergeSegments(segments)
-                : segments[0]
-            defer { if segments.count > 1 { try? FileManager.default.removeItem(at: movURL) } }
-            guard let audioURL = try await extractAudio(from: movURL) else {
+            // Only the audio is wanted, so there is no need to merge the video first.
+            if segments.count > 1 || segments.count < recordingSegments.count {
+                let audioURL = try await alignedSystemAudio(from: segments)
+                if segments.count < recordingSegments.count {
+                    systemAudioNote = systemAudioNote ?? "part of the capture could not be read"
+                }
+                return audioURL
+            }
+            guard let audioURL = try await extractAudio(from: segments[0]) else {
                 systemAudioNote = systemAudioNote ?? "no audio in the capture"
                 return nil
             }
@@ -1025,7 +1125,7 @@ class MeetingManager {
             // saveTranscript() reported the real outcome. Only annotate a success with
             // the missing-call-audio note — never overwrite a save that actually failed.
             if case .success(let saved) = status, let note = systemAudioNote {
-                status = .success("\(saved) — no call audio (\(note))")
+                status = .success("\(saved) — some call audio is missing (\(note))")
             }
             return
         }
@@ -1115,10 +1215,17 @@ extension MeetingManager {
         // Anchor the screenshot clock to the recording, not to whenever capture
         // starts — they differ when the user switches screenshots on partway through.
         screenshotCapture.reset(startedAt: now)
+    }
 
-        // Bound to the recording, not to the interval toggle, so on-demand capture is
-        // available even when automatic screenshots are off.
-        registerScreenshotHotkey()
+    /// Which display a screenshot should show.
+    ///
+    /// A screen recording has a chosen display, and its stills match it. Audio Only has
+    /// no picker, so use the screen the pointer is on: for the shortcut, the one being
+    /// watched; for interval capture, the one it was switched on from, where it stays.
+    /// `selectedDisplayID` is nil there, or left over from Screen + Audio mode.
+    private func screenshotDisplayID() -> CGDirectDisplayID? {
+        guard recordingMode == .audioOnly else { return selectedDisplayID }
+        return ScreenRecorder.displayUnderPointer() ?? selectedDisplayID
     }
 
     /// Begins interval capture if the user has screenshots switched on.
@@ -1175,7 +1282,7 @@ extension MeetingManager {
 
         screenshotNote = nil
         screenshotNeedsPermission = false
-        screenshotCapture.selectedDisplayID = selectedDisplayID
+        screenshotCapture.selectedDisplayID = screenshotDisplayID()
         screenshotCapture.start(interval: screenshotInterval.seconds)
     }
 
@@ -1214,7 +1321,8 @@ extension MeetingManager {
                     width: frame.width,
                     height: frame.height,
                     byteSize: frame.byteSize,
-                    trigger: frame.trigger
+                    trigger: frame.trigger,
+                    displayName: frame.displayName
                 )
             }
         )
@@ -1237,11 +1345,14 @@ extension MeetingManager {
             return
         }
 
-        screenshotCapture.selectedDisplayID = selectedDisplayID
-        await screenshotCapture.captureNow()
+        await screenshotCapture.captureNow(displayID: screenshotDisplayID())
     }
 
     /// Binds the system-wide shortcut for the duration of a recording.
+    ///
+    /// Call only once `isRecording` is true: a start that fails has no stop path to
+    /// release it. Bound to the recording, not to the interval toggle, so on-demand
+    /// capture is available even when automatic screenshots are off.
     ///
     /// Only when screen-recording access is already granted — reading the status
     /// never prompts, and a recording the user started for audio alone should not
