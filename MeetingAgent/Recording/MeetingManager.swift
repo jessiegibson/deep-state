@@ -154,6 +154,11 @@ class MeetingManager {
     // MARK: - Screenshots
 
     @ObservationIgnored private let screenshotCapture = ScreenshotCapture()
+    @ObservationIgnored private let screenshotHotkey = GlobalHotkey()
+
+    /// Whether the system-wide capture shortcut is live. False when another app
+    /// already owns the combination — the in-app button still works.
+    private(set) var screenshotHotkeyActive = false
     @ObservationIgnored private let frameExtractor = VideoFrameExtractor()
     @ObservationIgnored private var recordingStartedAt: Date?
 
@@ -417,6 +422,7 @@ class MeetingManager {
         // Before finalizeAndStop(), so no screenshot is mid-write while the stream is
         // being torn down.
         await screenshotCapture.stop()
+        releaseScreenshotHotkey()
 
         do {
             // Stop capture and wait for the recording output to finish writing the
@@ -984,6 +990,7 @@ class MeetingManager {
 
         // Before finalizing the stream, so no screenshot is mid-write during teardown.
         await screenshotCapture.stop()
+        releaseScreenshotHotkey()
 
         let systemAudioURL = await finishSystemAudioCapture()
         audioRecorder.stop()
@@ -1108,6 +1115,10 @@ extension MeetingManager {
         // Anchor the screenshot clock to the recording, not to whenever capture
         // starts — they differ when the user switches screenshots on partway through.
         screenshotCapture.reset(startedAt: now)
+
+        // Bound to the recording, not to the interval toggle, so on-demand capture is
+        // available even when automatic screenshots are off.
+        registerScreenshotHotkey()
     }
 
     /// Begins interval capture if the user has screenshots switched on.
@@ -1202,12 +1213,53 @@ extension MeetingManager {
                     capturedAt: frame.capturedAt,
                     width: frame.width,
                     height: frame.height,
-                    byteSize: frame.byteSize
+                    byteSize: frame.byteSize,
+                    trigger: frame.trigger
                 )
             }
         )
 
         return StorageManager.ScreenshotPayload(files: frames.map(\.url), manifest: manifest)
+    }
+
+    /// Takes one screenshot right now, outside the interval rhythm.
+    ///
+    /// Works whether or not the interval timer is running, so "no automatic
+    /// screenshots, but capture this" is a usable mode. Available for the whole
+    /// recording; `prepareScreenshots()` has already anchored the clock and cleared
+    /// the staging directory, so the frame lands with a correct elapsed offset.
+    func captureScreenshotNow() async {
+        guard isRecording else { return }
+
+        guard PermissionsService.screenRecordingStatus() == .granted else {
+            screenshotNote = AppFailure.screenRecordingDenied.message
+            screenshotNeedsPermission = true
+            return
+        }
+
+        screenshotCapture.selectedDisplayID = selectedDisplayID
+        await screenshotCapture.captureNow()
+    }
+
+    /// Binds the system-wide shortcut for the duration of a recording.
+    ///
+    /// Only when screen-recording access is already granted — reading the status
+    /// never prompts, and a recording the user started for audio alone should not
+    /// raise a permission dialog it did not need. Failure is quiet by design: the
+    /// combination may belong to another app, and the in-app button still works.
+    func registerScreenshotHotkey() {
+        guard PermissionsService.screenRecordingStatus() == .granted else {
+            screenshotHotkeyActive = false
+            return
+        }
+        screenshotHotkeyActive = screenshotHotkey.register { [weak self] in
+            Task { await self?.captureScreenshotNow() }
+        }
+    }
+
+    func releaseScreenshotHotkey() {
+        screenshotHotkey.unregister()
+        screenshotHotkeyActive = false
     }
 
     /// Pulls stills out of an already-saved recording's `video.mov`. The Library
