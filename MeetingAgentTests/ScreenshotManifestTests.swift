@@ -124,12 +124,15 @@ final class ScreenshotManifestTests: XCTestCase {
     func testTriggerRoundTrips() throws {
         var manifest = sampleManifest()
         manifest.screenshots[1].trigger = .manual
+        manifest.screenshots[1].displayName = "Studio Display"
 
         let data = try ScreenshotManifest.encoder().encode(manifest)
         let decoded = try ScreenshotManifest.decoder().decode(ScreenshotManifest.self, from: data)
 
         XCTAssertEqual(decoded.screenshots[0].trigger, .interval)
         XCTAssertEqual(decoded.screenshots[1].trigger, .manual)
+        XCTAssertNil(decoded.screenshots[0].displayName)
+        XCTAssertEqual(decoded.screenshots[1].displayName, "Studio Display")
     }
 
     func testTriggerEncodesAsItsRawValue() throws {
@@ -184,6 +187,29 @@ final class ScreenshotManifestTests: XCTestCase {
         XCTAssertEqual(decoded, manifest)
         XCTAssertNil(decoded.capture.displayName)
         XCTAssertNil(decoded.meeting.title)
+    }
+}
+
+// MARK: - Display under the pointer
+
+final class PointerDisplayTests: XCTestCase {
+
+    private let screens: [(id: CGDirectDisplayID, frame: CGRect)] = [
+        (1, CGRect(x: 0, y: 0, width: 1512, height: 982)),
+        (2, CGRect(x: 1512, y: -200, width: 2560, height: 1440)),
+    ]
+
+    func testPicksTheScreenContainingThePointer() {
+        XCTAssertEqual(ScreenRecorder.display(at: CGPoint(x: 700, y: 400), in: screens), 1)
+        XCTAssertEqual(ScreenRecorder.display(at: CGPoint(x: 2000, y: 400), in: screens), 2)
+    }
+
+    func testPointerAgainstTheTopEdgeCounts() {
+        XCTAssertEqual(ScreenRecorder.display(at: CGPoint(x: 700, y: 982), in: screens), 1)
+    }
+
+    func testPointerOffEveryScreenGivesNil() {
+        XCTAssertNil(ScreenRecorder.display(at: CGPoint(x: -50, y: 400), in: screens))
     }
 }
 

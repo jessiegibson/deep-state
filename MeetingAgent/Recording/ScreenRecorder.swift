@@ -84,6 +84,24 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegat
         return options.first { $0.id == screenNumber }?.id ?? options.first?.id
     }
 
+    /// The display the mouse pointer is on: the best available answer to "which screen
+    /// is the user looking at" while another app is frontmost. Needs no permission.
+    static func displayUnderPointer() -> CGDirectDisplayID? {
+        let screens = NSScreen.screens.compactMap { screen -> (id: CGDirectDisplayID, frame: CGRect)? in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            else { return nil }
+            return (number.uint32Value, screen.frame)
+        }
+        return display(at: NSEvent.mouseLocation, in: screens)
+    }
+
+    /// `NSMouseInRect` rather than `CGRect.contains`: a pointer pushed against the top
+    /// of a screen reports `y == maxY`, which `contains` counts as outside.
+    nonisolated static func display(at point: CGPoint,
+                                    in screens: [(id: CGDirectDisplayID, frame: CGRect)]) -> CGDirectDisplayID? {
+        screens.first { NSMouseInRect(point, $0.frame, false) }?.id
+    }
+
     /// Resolves a display and builds a content filter that excludes this app's own
     /// windows.
     ///

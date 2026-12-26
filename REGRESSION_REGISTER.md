@@ -705,11 +705,40 @@ Rules that follow from this:
 - `WhisperTranscriber.transcribe` returns `TranscriptionOutcome`, never a bare string.
   `.noSpeech` requires WhisperKit to have read the audio cleanly.
 - Only `.text` may replace an existing transcript, and only through
-  `TranscriptFile.replaceTranscript`, which first copies it to `transcript.previous.md`.
+  `TranscriptFile.replaceTranscript`, which backs the old file up first. Backups are
+  numbered (`transcript.previous.md`, `transcript.previous-2.md`, …) and never overwritten:
+  with a single slot, a second retranscribe destroyed the original.
+- Retranscribing keeps the AI summary (`## Summary (...)`, after the transcript). It then
+  describes the old transcript until the user runs it again, so `summarize` strips it from
+  what is sent to the model.
 
 **Guard:** `RetranscribeTests`. They cannot catch the sandbox half of this: Xcode signs test
 hosts with `temporary-exception.files.absolute-path.read-only = /`, so every read succeeds
 there. Also relaunch a normal build, then retranscribe a recording in a local folder.
+
+---
+
+### L23. Screenshots outlived the recording, and could show the wrong display — FIXED 2026-12-25
+
+`prepareScreenshots()` bound the system-wide ⌃⌘S before capture had started, and only the two
+stop paths released it. A failed start, or a stream that died mid-recording, left it bound:
+every other app lost ⌃⌘S. After a stream death the interval loop kept running as well.
+
+Audio Only has no display picker, so `selectedDisplayID` is normally nil there and screenshots
+fell through to `content.displays.first`, an arbitrary screen.
+
+Rules that follow from this:
+
+- Call `registerScreenshotHotkey()` only after `isRecording = true`.
+- Anything that sets `isRecording = false` must release the shortcut and stop
+  `ScreenshotCapture`. Where no stop path runs, that is `endScreenshotSession()`.
+- Pick screenshot displays through `screenshotDisplayID()`, never
+  `selectedDisplayID` directly. Pass an on-demand display to `captureNow(displayID:)`; storing
+  it would move interval capture to that screen.
+
+**Guard:** `PointerDisplayTests` covers the display lookup only. By hand, with two displays:
+record in Audio Only and press ⌃⌘S with the pointer on each screen. Then stop a Screen +
+Audio recording from the macOS menu bar and check that ⌃⌘S works in other apps again.
 
 ---
 

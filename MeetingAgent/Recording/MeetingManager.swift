@@ -204,6 +204,7 @@ class MeetingManager {
             }
             self.status = .failure(.streamStopped(error.localizedDescription))
             self.isRecording = false
+            self.endScreenshotSession()
         }
         screenRecorder.onRecorderError = { [weak self] error in
             guard let self else { return }
@@ -213,6 +214,7 @@ class MeetingManager {
             }
             self.status = .failure(.recorderError(error.localizedDescription))
             self.isRecording = false
+            self.endScreenshotSession()
         }
 
         // Audio-only capture drives the visualizer.
@@ -350,6 +352,7 @@ class MeetingManager {
             try await screenRecorder.startCapture(to: url)
             startMicrophoneAlongsideScreen(permitted: micPermitted)
             isRecording = true
+            registerScreenshotHotkey()
             // After the stream and the mic are up, so no frame catches a permission
             // prompt mid-air.
             await startScreenshotsIfEnabled()
@@ -866,6 +869,7 @@ class MeetingManager {
             self.audioOnlyURL = wavURL
 
             isRecording = true
+            registerScreenshotHotkey()
             isPaused = false
             meetingNotes = ""
             isNotesSheetOpen = true
@@ -1115,10 +1119,25 @@ extension MeetingManager {
         // Anchor the screenshot clock to the recording, not to whenever capture
         // starts — they differ when the user switches screenshots on partway through.
         screenshotCapture.reset(startedAt: now)
+    }
 
-        // Bound to the recording, not to the interval toggle, so on-demand capture is
-        // available even when automatic screenshots are off.
-        registerScreenshotHotkey()
+    /// Ends screenshots when a recording dies on its own. No stop path runs in that
+    /// case, so without this the shortcut stays bound in every app and an interval
+    /// loop keeps photographing the screen after the recording is over.
+    private func endScreenshotSession() {
+        releaseScreenshotHotkey()
+        Task { await screenshotCapture.stop() }
+    }
+
+    /// Which display a screenshot should show.
+    ///
+    /// A screen recording has a chosen display, and its stills match it. Audio Only has
+    /// no picker, so use the screen the pointer is on: for the shortcut, the one being
+    /// watched; for interval capture, the one it was switched on from, where it stays.
+    /// `selectedDisplayID` is nil there, or left over from Screen + Audio mode.
+    private func screenshotDisplayID() -> CGDirectDisplayID? {
+        guard recordingMode == .audioOnly else { return selectedDisplayID }
+        return ScreenRecorder.displayUnderPointer() ?? selectedDisplayID
     }
 
     /// Begins interval capture if the user has screenshots switched on.
@@ -1175,7 +1194,7 @@ extension MeetingManager {
 
         screenshotNote = nil
         screenshotNeedsPermission = false
-        screenshotCapture.selectedDisplayID = selectedDisplayID
+        screenshotCapture.selectedDisplayID = screenshotDisplayID()
         screenshotCapture.start(interval: screenshotInterval.seconds)
     }
 
@@ -1214,7 +1233,8 @@ extension MeetingManager {
                     width: frame.width,
                     height: frame.height,
                     byteSize: frame.byteSize,
-                    trigger: frame.trigger
+                    trigger: frame.trigger,
+                    displayName: frame.displayName
                 )
             }
         )
@@ -1237,11 +1257,14 @@ extension MeetingManager {
             return
         }
 
-        screenshotCapture.selectedDisplayID = selectedDisplayID
-        await screenshotCapture.captureNow()
+        await screenshotCapture.captureNow(displayID: screenshotDisplayID())
     }
 
     /// Binds the system-wide shortcut for the duration of a recording.
+    ///
+    /// Call only once `isRecording` is true: a start that fails has no stop path to
+    /// release it. Bound to the recording, not to the interval toggle, so on-demand
+    /// capture is available even when automatic screenshots are off.
     ///
     /// Only when screen-recording access is already granted — reading the status
     /// never prompts, and a recording the user started for audio alone should not
