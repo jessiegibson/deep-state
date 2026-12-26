@@ -689,6 +689,30 @@ contain the video's speech.
 
 ---
 
+### L22. Retranscribe overwrote good transcripts — FIXED 2026-12-18
+
+With a local save folder, `FileImportService.retranscribe` opened the security scope only to
+check that `audio.m4a` existed, then transcribed after the scope had closed. The sandbox
+refused the read (`ExtAudioFileOpenURL … error -54`), both engines failed, and
+`WhisperTranscriber` reported it as `_No speech was detected in this recording._` — a string
+indistinguishable from a transcript, which was written over the real one. (GitHub issue 24.)
+
+Rules that follow from this:
+
+- Hold the scope for the **whole** transcription with `withScopedAccessAsync`. A path that
+  was readable inside `withScopedAccess` is not readable after it returns. It may appear to
+  work in the session where the folder was picked, so test after a relaunch.
+- `WhisperTranscriber.transcribe` returns `TranscriptionOutcome`, never a bare string.
+  `.noSpeech` requires WhisperKit to have read the audio cleanly.
+- Only `.text` may replace an existing transcript, and only through
+  `TranscriptFile.replaceTranscript`, which first copies it to `transcript.previous.md`.
+
+**Guard:** `RetranscribeTests`. They cannot catch the sandbox half of this: Xcode signs test
+hosts with `temporary-exception.files.absolute-path.read-only = /`, so every read succeeds
+there. Also relaunch a normal build, then retranscribe a recording in a local folder.
+
+---
+
 ## Part 2 — Chronological changelog
 
 47 commits, 2026-01-27 → 2026-07-23. `▲` marks a commit that introduced a regression.

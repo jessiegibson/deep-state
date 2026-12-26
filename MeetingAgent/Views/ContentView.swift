@@ -713,6 +713,18 @@ struct LibraryView: View {
                 .padding(.bottom, NBDesign.smallPadding)
             }
 
+            // Failures otherwise show only on the RECORD tab, so a retranscribe that
+            // kept the old transcript would look like it did nothing.
+            if !manager.isRetranscribing, let failure = manager.status.failure {
+                Text(failure.message)
+                    .font(NBDesign.captionFont)
+                    .foregroundStyle(NBDesign.accent)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, NBDesign.padding)
+                    .padding(.bottom, NBDesign.smallPadding)
+            }
+
             // Frame-extraction progress bar
             if manager.isExtractingFrames {
                 HStack(spacing: NBDesign.smallPadding) {
