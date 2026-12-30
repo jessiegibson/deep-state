@@ -8,27 +8,25 @@
 #if os(macOS)
 import SwiftUI
 
+/// `xcodebuild test` launches this app to host the unit tests. Launch work that can raise
+/// a system prompt must be skipped then: nobody may be there to answer it
+/// (REGRESSION_REGISTER.md L25).
+enum TestHost {
+    static let isActive =
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
+        || NSClassFromString("XCTestCase") != nil
+}
+
 @main
 struct MeetingAgentApp: App {
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @State private var manager = MeetingManager()
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
-    /// True when this process is the XCTest host (xcodebuild test injects the test
-    /// bundle into the app and sets this variable). The real UI must not come up
-    /// then: ContentView enumerates displays through ScreenCaptureKit, which makes
-    /// TCC show the Screen Recording prompt, and on macOS 15+ the periodic "continue
-    /// to allow" alert, on a machine where nobody can click it. One such alert on the
-    /// factory worker left xcodebuild at "The test runner timed out while preparing
-    /// to run tests" and stopped a whole exam sitting (2026-12-30).
-    private static let isTestHost =
-        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
-        || NSClassFromString("XCTestCase") != nil
-
     var body: some Scene {
         WindowGroup {
-            if Self.isTestHost {
+            if TestHost.isActive {
                 Text("Test host")
                     .frame(width: 200, height: 100)
             } else if hasCompletedOnboarding {
