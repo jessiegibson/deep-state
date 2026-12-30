@@ -775,6 +775,27 @@ Audio recording from the menu bar and check that it is saved and the orange mic 
 out. Then pause a recording, stop it while paused, and check the video isn't doubled. Then press
 RESUME and STOP in quick succession and check that the screen-capture indicator goes out.
 
+### L25. The test host opened the real UI, and a privacy prompt hung xcodebuild — FIXED 2026-12-30
+
+`MeetingAgentTests` runs inside the app (`TEST_HOST`), so `xcodebuild test` launches the real
+app. With onboarding completed on that Mac, `ContentView` ran `refreshAvailableDisplays()`,
+which calls `SCShareableContent`. That makes TCC put up the Screen Recording prompt, and on
+macOS 15+ the periodic "continue to allow" alert, even though no test touches the screen. On an
+unattended Mac nobody clicks it, and xcodebuild dies with "The test runner timed out while
+preparing to run tests". It took out an exam sitting on the factory worker.
+
+Rules that follow from this:
+
+- `MeetingAgentApp` shows a placeholder when `isTestHost` is true (XCTest environment
+  variables, or the XCTest runtime is loaded). Never add launch work to the App body
+  outside that branch, and never ask TCC for anything from the App body.
+- A unit test that needs the mic, screen, speech or calendar needs a grant on the machine
+  first. Pre-grant by running the app once by hand; do not rely on the prompt.
+
+**Guard:** `xcodebuild test` on a Mac where `tccutil reset ScreenCapture com.soloai.deepState`
+has just run must finish without a prompt. By hand: launch the app normally and confirm the
+real UI still comes up.
+
 ---
 
 ## Part 2 — Chronological changelog
