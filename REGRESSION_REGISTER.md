@@ -463,13 +463,14 @@ rejected it in `convertToM4A`, and `stopAudioOnly()` fell into its
 transcript; the audio path is where it actually broke.**
 
 **Fix.** `handleConfigurationChange()` now tears down once and delegates to
-`restoreTap(attempt:)`, which retries on a 100 ms backoff (50 attempts ≈ 5 s) and installs
-only once `inputFormat(forBus:)` and `outputFormat(forBus:)` agree on sample rate *and*
+`restoreTap()`, which `TapRestoreChain` retries on a 100 ms backoff (50 retries ≈ 5 s; see
+L15c) and which installs only once `inputFormat(forBus:)` and `outputFormat(forBus:)` agree on sample rate *and*
 channel count. Requiring that agreement is what prevents the "formats don't match" tap in the
 first place — a nonzero sample rate alone was never sufficient.
 
-**Do not** re-simplify `restoreTap` back into a single-shot `guard … else { return }`. The
-retry *is* the fix; a one-shot check reproduces this exactly.
+**Do not** re-simplify this recovery back into a single-shot `guard … else { return }`, by
+dropping `TapRestoreChain` or calling `restoreTap()` directly. The retry *is* the fix; a
+one-shot check reproduces this exactly.
 
 **Note for triage.** This recording also logged the L1 `audioanalyticsd` PRECONDITION FAILURE
 plus `HALC_ProxyObjectMap` / `HALC_ShellDevice` / `throwing -10877`. Those are benign sandbox
@@ -485,6 +486,31 @@ way forfeits App Store Connect entirely. The sandbox stays on.
 **Guard:** QA with a Bluetooth headset, and confirm the saved folder contains `audio.m4a`
 with a real transcript — not `audio.wav`. Seeing `audio.wav` in the library *is* the
 regression signal.
+
+---
+
+### L15c. The L15b retry could run twice and install two taps — FIXED 2026-12-30
+
+**Symptom.** The app crashes with an uncatchable `NSException` from `installTap` on bus 0,
+when two audio configuration changes arrive while the input format is unsettled, or when a
+recording is stopped and a new one started within 5 seconds of an unsettled change.
+
+**Cause.** The L15b retry scheduled each attempt in an unstored `Task`, so nothing could
+cancel it. Its only guard was `engine != nil`, which passes again after a second change or a
+new session. Two chains then both saw a settled format and both installed a tap.
+
+**Fix.** `TapRestoreChain` (in `AudioRecorder.swift`) owns one cancellable retry task.
+`handleConfigurationChange()`, `start()` and `stop()` all cancel it, and starting a chain
+cancels the previous one. The L15b timing and settled check are unchanged.
+
+- Keep the `Task.isCancelled` check after the sleep. `try?` swallows the cancellation error,
+  so without it a cancelled chain makes one more attempt.
+- `pause()` must **not** cancel. A profile switch while paused still has to reinstall the tap.
+
+**Guard:** `TapRestoreChainTests` in `AudioRecorderSettingsTests.swift` covers the chain but
+not `AVAudioEngine`. Also QA with a Bluetooth headset: switch profiles repeatedly while
+recording, stop and restart within 5 seconds of a switch, and pause during a switch (the
+recording must stay paused). Confirm no crash and that `audio.m4a` is saved (L15b).
 
 ---
 

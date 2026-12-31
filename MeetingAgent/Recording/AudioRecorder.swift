@@ -2,6 +2,43 @@
 import Foundation
 @preconcurrency import AVFoundation
 
+/// Owns the single retry chain that reinstalls the input tap after a configuration change.
+///
+/// Two live chains would both call `installTap` on bus 0, which raises an uncatchable
+/// `NSException` (REGRESSION_REGISTER.md L15c). Starting a chain always cancels the
+/// previous one, and cancellation and attempts all run on the main actor, so a cancelled
+/// chain can never make another attempt.
+@MainActor
+final class TapRestoreChain {
+    private var task: Task<Void, Never>?
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+    }
+
+    /// Calls `attempt` immediately, then up to `maxRetries` more times, `delay` apart,
+    /// until it returns `true`. Calls `onExhausted` if it never does.
+    func start(
+        delay: Duration,
+        maxRetries: Int,
+        attempt: @escaping () -> Bool,
+        onExhausted: @escaping () -> Void
+    ) {
+        cancel()
+        if attempt() { return }
+        task = Task { @MainActor in
+            for _ in 0..<maxRetries {
+                try? await Task.sleep(for: delay)
+                // Required: `try?` swallows the CancellationError from the sleep.
+                guard !Task.isCancelled else { return }
+                if attempt() { return }
+            }
+            onExhausted()
+        }
+    }
+}
+
 /// Audio-only capture: runs an `AVAudioEngine` input tap that writes a WAV file,
 /// forwards buffers to the live transcriber, and reports visualizer amplitudes.
 /// Also converts the WAV to M4A. Extracted from `MeetingManager`.
@@ -13,6 +50,7 @@ final class AudioRecorder {
     private var converter: AVAudioConverter?
     private var configChangeObserver: (any NSObjectProtocol)?
     private var isPausedByUser = false
+    private let tapRestoreChain = TapRestoreChain()
 
     /// Each captured microphone buffer (for the live transcriber). Called on the audio thread.
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
@@ -45,6 +83,7 @@ final class AudioRecorder {
 
     /// Starts capturing to a temp WAV file and returns its URL.
     func start() throws -> URL {
+        tapRestoreChain.cancel()
         let engine = AVAudioEngine()
         self.engine = engine
         isPausedByUser = false
@@ -172,6 +211,7 @@ final class AudioRecorder {
 
     private func handleConfigurationChange() {
         guard let engine else { return }
+        tapRestoreChain.cancel()
 
         // Stop before re-tapping. Reinstalling on a running engine mid-renegotiation is
         // what lets the bus format move underneath the install.
@@ -182,10 +222,16 @@ final class AudioRecorder {
         // to the WAV's original processing format.
         converter = nil
 
-        restoreTap(attempt: 0)
+        tapRestoreChain.start(
+            delay: .milliseconds(Self.tapRestoreRetryDelayMilliseconds),
+            maxRetries: Self.maxTapRestoreAttempts,
+            attempt: { [weak self] in self?.restoreTap() ?? true },
+            onExhausted: { [weak self] in self?.logInputNeverSettled() }
+        )
     }
 
-    /// Reinstalls the tap once the input device has settled on its new format.
+    /// Makes one attempt to reinstall the tap, which only succeeds once the input device
+    /// has settled on its new format.
     ///
     /// An A2DP→HFP switch is not atomic: for a beat the input node reports either a 0 Hz
     /// format (device momentarily gone) or a stale client format that disagrees with the
@@ -197,10 +243,13 @@ final class AudioRecorder {
     /// This used to give up on the first invalid reading, having *already* removed the tap
     /// and stopped the engine, so recording died silently and left a WAV too short for
     /// `AVAssetExportSession` — surfacing to the user as "Transcript unavailable. Audio
-    /// saved as WAV." Retry on a short backoff instead, and only install once the hardware
-    /// and bus formats agree.
-    private func restoreTap(attempt: Int) {
-        guard let engine else { return }
+    /// saved as WAV." `tapRestoreChain` retries on a short backoff instead, and we only
+    /// install once the hardware and bus formats agree.
+    ///
+    /// - Returns: `false` if the format is still unsettled and the chain should retry,
+    ///   `true` if there is nothing left to retry.
+    private func restoreTap() -> Bool {
+        guard let engine else { return true }
 
         let hardwareFormat = engine.inputNode.inputFormat(forBus: 0)
         let busFormat = engine.inputNode.outputFormat(forBus: 0)
@@ -209,34 +258,34 @@ final class AudioRecorder {
             && hardwareFormat.sampleRate == busFormat.sampleRate
             && hardwareFormat.channelCount == busFormat.channelCount
 
-        guard settled else {
-            guard attempt < Self.maxTapRestoreAttempts else {
-                print("""
-                [AudioRecorder] Input never settled after configuration change \
-                (hardware \(hardwareFormat.sampleRate) Hz / bus \(busFormat.sampleRate) Hz) — \
-                recording stopped
-                """)
-                return
-            }
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(Self.tapRestoreRetryDelayMilliseconds))
-                self?.restoreTap(attempt: attempt + 1)
-            }
-            return
-        }
+        guard settled else { return false }
 
         print("[AudioRecorder] Input reconfigured to \(busFormat.sampleRate) Hz, \(busFormat.channelCount) ch")
         installTap()
 
-        guard !isPausedByUser else { return }
+        guard !isPausedByUser else { return true }
         engine.prepare()
         do {
             try engine.start()
         } catch {
             print("[AudioRecorder] Restart after configuration change failed: \(error)")
         }
+        return true
     }
 
+    private func logInputNeverSettled() {
+        guard let engine else { return }
+        let hardwareFormat = engine.inputNode.inputFormat(forBus: 0)
+        let busFormat = engine.inputNode.outputFormat(forBus: 0)
+        print("""
+        [AudioRecorder] Input never settled after configuration change \
+        (hardware \(hardwareFormat.sampleRate) Hz / bus \(busFormat.sampleRate) Hz) — \
+        recording stopped
+        """)
+    }
+
+    /// Leaves any tap restore chain running: a profile switch while paused still has to
+    /// reinstall the tap, and `restoreTap()` won't restart the engine until `resume()`.
     func pause() {
         isPausedByUser = true
         engine?.pause()
@@ -249,6 +298,7 @@ final class AudioRecorder {
 
     /// Stops the engine, removes the tap, and closes the file handle.
     func stop() {
+        tapRestoreChain.cancel()
         if let observer = configChangeObserver {
             NotificationCenter.default.removeObserver(observer)
             configChangeObserver = nil
