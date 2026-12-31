@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>This app records your screen to capture meeting content.</string>
+	<string>Deep State records a video of the display you pick, takes optional screenshots at an interval, and captures sound playing on this Mac, such as other people on a call. Files stay in the folder you choose.</string>
 </dict>
 </plist>

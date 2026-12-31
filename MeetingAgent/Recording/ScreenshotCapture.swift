@@ -26,6 +26,7 @@ final class ScreenshotCapture {
     struct CapturedFrame {
         let url: URL
         let index: Int
+        let trigger: ScreenshotManifest.Entry.Trigger
         /// Offset into the recording with paused time excluded, so it lines up with
         /// the audio and the transcript rather than with wall-clock.
         let elapsed: TimeInterval
@@ -33,13 +34,14 @@ final class ScreenshotCapture {
         let width: Int
         let height: Int
         let byteSize: Int
+        let displayName: String
     }
 
     // MARK: Tuning
 
     /// Ceiling on a single session, so a recording left running overnight cannot fill
-    /// the disk. At the 15s preset this is over eight hours before dedup.
-    static let maxFrames = 2000
+    /// the disk. At the 10s preset this is roughly fourteen hours before dedup.
+    static let maxFrames = 5000
 
     /// Long-edge cap in pixels. Native capture on a 6K display is far more detail than
     /// a downstream reader needs and costs several MB a frame; 2560 keeps UI text
@@ -72,7 +74,9 @@ final class ScreenshotCapture {
 
     private var captureTask: Task<Void, Never>?
     private var interval: TimeInterval = ScreenshotInterval.default.seconds
-    private var lastSavedSignature: FrameSignature?
+    /// Per display, so an on-demand shot of another screen doesn't make the next
+    /// interval frame look new.
+    private var lastSavedSignatures: [CGDirectDisplayID: FrameSignature] = [:]
 
     // Elapsed clock. Paused spans are accumulated and subtracted so offsets match the
     // audio timeline, which also excludes paused time.
@@ -107,7 +111,7 @@ final class ScreenshotCapture {
         captureTask = nil
         isEnabled = false
         frames = []
-        lastSavedSignature = nil
+        lastSavedSignatures = [:]
         self.startedAt = startedAt
         accumulatedPause = 0
         pausedAt = nil
@@ -176,7 +180,7 @@ final class ScreenshotCapture {
         let seconds = interval
         captureTask = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.captureOne()
+                await self?.captureOne(trigger: .interval, displayID: self?.selectedDisplayID)
                 do {
                     try await Task.sleep(for: .seconds(seconds))
                 } catch {
@@ -188,7 +192,23 @@ final class ScreenshotCapture {
 
     // MARK: Capture
 
-    private func captureOne() async {
+    /// Takes one frame right now, regardless of whether the interval timer is
+    /// running, and keeps it even if it looks like the last one.
+    ///
+    /// Dedup is deliberately bypassed: a person pressing the button has decided this
+    /// moment matters, and "it resembles the previous frame" is not grounds to
+    /// discard what they asked for. The frame is marked `manual` in the manifest so a
+    /// consumer can tell a human's choice from a timer tick.
+    ///
+    /// The display is passed in rather than stored, so grabbing a shot of one screen
+    /// does not move interval capture over to it.
+    func captureNow(displayID: CGDirectDisplayID?) async {
+        guard startedAt != nil else { return }   // only meaningful during a recording
+        await captureOne(trigger: .manual, displayID: displayID)
+    }
+
+    private func captureOne(trigger: ScreenshotManifest.Entry.Trigger,
+                            displayID: CGDirectDisplayID?) async {
         guard frames.count < Self.maxFrames else {
             onStatus?("Screenshot limit reached (\(Self.maxFrames)) — capture stopped.")
             isEnabled = false
@@ -198,7 +218,7 @@ final class ScreenshotCapture {
         }
 
         do {
-            let (filter, display) = try await ScreenRecorder.makeContentFilter(displayID: selectedDisplayID)
+            let (filter, display) = try await ScreenRecorder.makeContentFilter(displayID: displayID)
 
             let config = SCStreamConfiguration()
             let scale = min(1.0, Double(Self.maxPixelDimension) / Double(max(display.width, display.height)))
@@ -208,14 +228,15 @@ final class ScreenshotCapture {
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter,
                                                                    configuration: config)
 
-            // Record which display these frames came from, for the manifest.
+            // The session's display, for the manifest, is the first one captured. Each
+            // frame also carries its own, since on-demand shots can come from another.
             if displayName == nil {
                 displayName = ScreenRecorder.localizedName(for: display.displayID)
                 displayWidth = config.width
                 displayHeight = config.height
             }
 
-            try save(image)
+            try save(image, trigger: trigger, displayID: display.displayID)
             onStatus?(nil)
         } catch {
             // A single failed capture is not worth stopping over — the next tick may
@@ -227,13 +248,16 @@ final class ScreenshotCapture {
 
     /// Encodes and writes `image`, unless it is near-identical to the last frame that
     /// was actually saved.
-    private func save(_ image: CGImage) throws {
+    private func save(_ image: CGImage, trigger: ScreenshotManifest.Entry.Trigger,
+                      displayID: CGDirectDisplayID) throws {
         let signature = FrameSignature.make(from: image)
 
         // A signature that could not be built means we cannot judge similarity. Keep
         // the frame rather than silently dropping content we can't reason about.
-        if let signature,
-           !ScreenshotDedup.isDistinct(signature, from: lastSavedSignature) {
+        // A manual capture skips the check entirely — see `captureNow()`.
+        if trigger == .interval,
+           let signature,
+           !ScreenshotDedup.isDistinct(signature, from: lastSavedSignatures[displayID]) {
             return
         }
 
@@ -248,21 +272,24 @@ final class ScreenshotCapture {
         let index = frames.count + 1
         let seconds = elapsed
         // Index and elapsed seconds are both in the name so the sequence survives even
-        // if the manifest is lost or the folder is read by something that ignores it.
-        let name = String(format: "shot_%04d_%06d.jpg", index, Int(seconds))
+        // if the manifest is lost, and a manual frame stays identifiable without it.
+        let suffix = trigger == .manual ? "_manual" : ""
+        let name = String(format: "shot_%04d_%06d%@.jpg", index, Int(seconds), suffix)
         let url = directory.appendingPathComponent(name)
         try data.write(to: url, options: .atomic)
 
         frames.append(CapturedFrame(
             url: url,
             index: index,
+            trigger: trigger,
             elapsed: seconds,
             capturedAt: Date(),
             width: image.width,
             height: image.height,
-            byteSize: data.count
+            byteSize: data.count,
+            displayName: ScreenRecorder.localizedName(for: displayID)
         ))
-        lastSavedSignature = signature
+        lastSavedSignatures[displayID] = signature
         onCountChanged?(frames.count)
     }
 

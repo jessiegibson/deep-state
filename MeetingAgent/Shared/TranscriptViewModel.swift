@@ -22,7 +22,9 @@ class TranscriptSheetViewModel: ObservableObject {
             let provider = try LLMSettings.shared.summaryLLM()
             let result = try await provider.complete(
                 systemPrompt: selectedTemplate.systemPrompt,
-                userContent: transcript
+                // An earlier summary may describe a transcript that has since been
+                // redone, so the model must not see it as part of the meeting.
+                userContent: Self.removingSummary(from: transcript)
             )
             summaryResult = result
             saveSummaryToFile(summary: result, template: selectedTemplate,
@@ -48,16 +50,21 @@ class TranscriptSheetViewModel: ObservableObject {
         let transcriptURL = folderURL.appendingPathComponent("transcript.md")
         let summarySection = "## Summary (\(template.rawValue))\n\n\(summary)"
 
-        guard var content = try? String(contentsOf: transcriptURL, encoding: .utf8) else {
+        guard let content = try? String(contentsOf: transcriptURL, encoding: .utf8) else {
             try? summarySection.write(to: transcriptURL, atomically: true, encoding: .utf8)
             return
         }
 
-        if let range = content.range(of: "\n\n---\n\n## Summary") {
-            content = String(content[content.startIndex..<range.lowerBound])
-        }
+        let updated = Self.removingSummary(from: content) + "\n\n---\n\n\(summarySection)"
+        try? updated.write(to: transcriptURL, atomically: true, encoding: .utf8)
+    }
 
-        content += "\n\n---\n\n\(summarySection)"
-        try? content.write(to: transcriptURL, atomically: true, encoding: .utf8)
+    /// Looks only past the transcript heading, so a summary pasted into the notes can't
+    /// take the transcript with it.
+    nonisolated static func removingSummary(from content: String) -> String {
+        let start = content.range(of: "## Transcript")?.upperBound ?? content.startIndex
+        guard let range = content.range(of: "\n\n---\n\n## Summary (",
+                                        range: start..<content.endIndex) else { return content }
+        return String(content[..<range.lowerBound])
     }
 }

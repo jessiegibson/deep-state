@@ -15,7 +15,7 @@ final class FileImportService {
     private let storage = StorageManager.shared
 
     // Injected audio transforms
-    var transcribe: ((URL) async -> String)?
+    var transcribe: ((URL) async -> TranscriptionOutcome)?
     var extractAudio: ((URL) async throws -> URL?)?
     var convertToM4A: ((URL) async throws -> URL)?
 
@@ -102,7 +102,7 @@ final class FileImportService {
             }
 
             onImportProgress?("Transcribing \(filename) (\(index + 1)/\(total))...")
-            let transcript = await transcribe?(audioURL) ?? ""
+            let transcript = await transcribe?(audioURL).newTranscriptBody ?? ""
 
             // Get file creation date for the folder timestamp
             let resourceValues = try? fileURL.resourceValues(forKeys: [.creationDateKey])
@@ -131,78 +131,68 @@ final class FileImportService {
     // MARK: - Retranscribe Existing Recordings
 
     func retranscribe(record: MeetingRecord) async {
-        guard record.hasAudio else {
-            onStatus?(.failure(.importFailed("No audio file to retranscribe")))
-            return
-        }
-
         onRetranscribingChanged?(true)
         onRetranscribeProgress?("Retranscribing \(record.displayTitle)...")
-
-        guard storage.rootURL != nil else {
-            onRetranscribingChanged?(false)
-            return
-        }
-
-        // WAV-fallback recordings save audio.wav instead of audio.m4a.
-        let candidates = ["audio.m4a", "audio.wav"].map { record.folderURL.appendingPathComponent($0) }
-        let audioURL = storage.withScopedAccess {
-            candidates.first { FileManager.default.fileExists(atPath: $0.path) }
-        } ?? nil
-        guard let audioURL else {
-            onStatus?(.failure(.importFailed("Audio file not found")))
-            onRetranscribingChanged?(false)
-            return
-        }
-
-        let newTranscript = await transcribe?(audioURL) ?? ""
-
-        // Update transcript.md preserving title and notes
-        _ = storage.withScopedAccess {
-            let transcriptURL = record.folderURL.appendingPathComponent("transcript.md")
-            if let existingContent = try? String(contentsOf: transcriptURL, encoding: .utf8) {
-                let updated = self.replaceTranscriptSection(in: existingContent, with: newTranscript)
-                try? updated.write(to: transcriptURL, atomically: true, encoding: .utf8)
-            } else {
-                try? ("## Transcript\n\n\(newTranscript)").write(to: transcriptURL, atomically: true, encoding: .utf8)
-            }
-        }
-
+        let failure = await replaceTranscript(of: record)
         onRetranscribingChanged?(false)
         onRetranscribeProgress?("")
         onLibraryChanged?()
-        onStatus?(.success("Retranscription complete"))
+        onStatus?(failure.map { .failure($0) } ?? .success("Retranscription complete"))
     }
 
     func retranscribeBatch(records: [MeetingRecord]) async {
         onRetranscribingChanged?(true)
+        var failures: [AppFailure] = []
         for (i, record) in records.enumerated() {
             onRetranscribeProgress?("Retranscribing \(i + 1) of \(records.count): \(record.displayTitle)...")
-            await retranscribe(record: record)
+            if let failure = await replaceTranscript(of: record) { failures.append(failure) }
         }
         onRetranscribingChanged?(false)
         onRetranscribeProgress?("")
-        onStatus?(.success("Batch retranscription complete (\(records.count) files)"))
+        onLibraryChanged?()
+
+        if failures.isEmpty {
+            onStatus?(.success("Batch retranscription complete (\(records.count) files)"))
+        } else if records.count == 1 {
+            onStatus?(.failure(failures[0]))
+        } else {
+            onStatus?(.failure(.retranscribeBatchIncomplete(failed: failures.count, total: records.count)))
+        }
     }
 
-    private func replaceTranscriptSection(in existingContent: String, with newTranscript: String) -> String {
-        let separator = "\n\n---\n\n"
-        let sections = existingContent.components(separatedBy: separator)
-
-        // Find the section that starts with "## Transcript"
-        var headerSections: [String] = []
-        for section in sections {
-            if section.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("## Transcript") {
-                break
+    /// Transcribes a saved recording again and swaps in the result. Returns why it
+    /// couldn't, or nil on success. The existing transcript is only ever touched when
+    /// there is real text to replace it with.
+    private func replaceTranscript(of record: MeetingRecord) async -> AppFailure? {
+        // The scope has to span the transcription, not just the lookup: the engines
+        // open the file themselves, and outside the scope the sandbox refuses them
+        // (REGRESSION_REGISTER.md L22).
+        let result: AppFailure?? = await storage.withScopedAccessAsync {
+            guard let audioURL = record.audioURL else {
+                return .importFailed("No audio file to retranscribe")
             }
-            headerSections.append(section)
+            guard let transcribe = self.transcribe else {
+                return .retranscribeFailed("The transcriber is not ready.")
+            }
+
+            switch await transcribe(audioURL) {
+            case .text(let text):
+                do {
+                    try TranscriptFile.replaceTranscript(in: record.folderURL, with: text)
+                    return nil
+                } catch {
+                    return .retranscribeFailed(error.localizedDescription)
+                }
+            case .noSpeech:
+                return .retranscribeFoundNoSpeech
+            case .failed(let reason):
+                return .retranscribeFailed(reason)
+            }
         }
 
-        if headerSections.isEmpty {
-            return "## Transcript\n\n\(newTranscript)"
-        }
-
-        return headerSections.joined(separator: separator) + separator + "## Transcript\n\n\(newTranscript)"
+        // Outer nil: the security-scoped bookmark refused to open.
+        guard let result else { return .saveLocationDenied }
+        return result
     }
 }
 #endif

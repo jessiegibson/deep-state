@@ -1,19 +1,13 @@
 #if os(macOS)
 import Foundation
 import WhisperKit
-import Speech
 
-/// Post-hoc, file-based transcription: WhisperKit first, Apple's on-device speech
-/// stack as fallback. Extracted from `MeetingManager`. Holds the WhisperKit instance
-/// alive so the model is loaded only once.
-///
-/// The fallback picks an engine by OS version: `SpeechAnalyzer`/`SpeechTranscriber`
-/// on macOS 26+, `SFSpeechRecognizer` below it. The deployment target is 15.6, so
-/// both have to exist; `SFSpeechRecognizer` goes away when the target reaches 26.
+/// Post-hoc, file-based transcription: WhisperKit first, Apple's on-device
+/// `SpeechAnalyzer` as fallback. Extracted from `MeetingManager`. Holds the
+/// WhisperKit instance alive so the model is loaded only once.
 @MainActor
 final class WhisperTranscriber {
     private var whisper: WhisperKit?
-    private let speechRecognizer: SFSpeechRecognizer? = SFSpeechRecognizer()
 
     /// Progress messages for the UI (e.g. "Transcribing with AI...").
     var onStatus: ((String) -> Void)?
@@ -50,8 +44,13 @@ final class WhisperTranscriber {
         return nil
     }
 
-    /// Transcribes an audio file. Tries WhisperKit, then Apple Speech.
-    func transcribe(audioURL: URL) async -> String {
+    /// Transcribes an audio file. Tries WhisperKit, then SpeechAnalyzer.
+    ///
+    /// The caller must hold any security scope `audioURL` needs for the whole call —
+    /// both engines open the file themselves.
+    func transcribe(audioURL: URL) async -> TranscriptionOutcome {
+        // Why WhisperKit produced no verdict; nil once it has read the audio cleanly.
+        var whisperFailure: String?
         if let whisper = whisper {
             do {
                 print("Transcribing audio file with WhisperKit...")
@@ -67,88 +66,46 @@ final class WhisperTranscriber {
                         : formatted
                     if !text.isEmpty {
                         print("WhisperKit transcription successful: \(text.count) characters")
-                        return text
+                        return .text(text)
                     }
-                    print("WhisperKit: audio contained no speech, trying Apple Speech fallback...")
+                    print("WhisperKit: audio contained no speech, trying SpeechAnalyzer fallback...")
                 } else {
-                    print("WhisperKit: No speech detected, trying Apple Speech fallback...")
+                    print("WhisperKit: No speech detected, trying SpeechAnalyzer fallback...")
                 }
             } catch {
-                print("WhisperKit error: \(error.localizedDescription), trying Apple Speech fallback...")
+                whisperFailure = error.localizedDescription
+                print("WhisperKit error: \(error.localizedDescription), trying SpeechAnalyzer fallback...")
             }
         } else {
-            print("WhisperKit not loaded, using Apple Speech fallback...")
+            whisperFailure = "The AI model is not loaded."
+            print("WhisperKit not loaded, using SpeechAnalyzer fallback...")
         }
 
-        // Fallback: Apple's on-device speech stack.
+        // Fallback: Apple's on-device SpeechAnalyzer.
         onStatus?("Transcribing with Apple Speech (fallback)...")
-        if let appleSpeechResult = await transcribeWithAppleSpeech(audioURL: audioURL) {
-            return appleSpeechResult
+        if let appleSpeechResult = await transcribeWithSpeechAnalyzer(audioURL: audioURL) {
+            return .text(appleSpeechResult)
         }
 
-        // Both engines ran and neither found speech. If WhisperKit was loaded and
-        // returned cleanly, the audio really is silent — say so plainly rather than
-        // claiming the transcriber is broken.
-        if whisper != nil {
-            return "_No speech was detected in this recording._"
-        }
-        return "Transcription failed - both WhisperKit and Apple Speech unavailable"
+        // Only a clean WhisperKit run earns "no speech". A loaded model that *threw*
+        // (an unreadable file, say) has no opinion about what the audio contains.
+        if let whisperFailure { return .failed(whisperFailure) }
+        return .noSpeech
     }
 
-    /// Apple's on-device fallback, newest available engine first.
-    private func transcribeWithAppleSpeech(audioURL: URL) async -> String? {
-        if #available(macOS 26.0, *) {
-            do {
-                if let text = try await SpeechAnalyzerTranscriber.transcribe(audioURL: audioURL) {
-                    print("SpeechAnalyzer transcription successful: \(text.count) characters")
-                    return text
-                }
-                // Nil here means "no speech" or "locale unsupported", not a fault.
-                // SFSpeechRecognizer is still worth a try before giving up.
-                print("SpeechAnalyzer returned no transcript, trying SFSpeechRecognizer...")
-            } catch {
-                print("SpeechAnalyzer error: \(error.localizedDescription), trying SFSpeechRecognizer...")
+    /// Apple's on-device fallback, used when WhisperKit is unloaded or finds nothing.
+    private func transcribeWithSpeechAnalyzer(audioURL: URL) async -> String? {
+        do {
+            if let text = try await SpeechAnalyzerTranscriber.transcribe(audioURL: audioURL) {
+                print("SpeechAnalyzer transcription successful: \(text.count) characters")
+                return text
             }
+            // Nil means "no speech" or "locale unsupported", not a fault.
+            print("SpeechAnalyzer returned no transcript")
+        } catch {
+            print("SpeechAnalyzer error: \(error.localizedDescription)")
         }
-
-        return await transcribeWithSFSpeechRecognizer(audioURL: audioURL)
-    }
-
-    /// Legacy on-device transcription via `SFSpeechURLRecognitionRequest`. Used below
-    /// macOS 26, and as a second chance when `SpeechAnalyzer` comes back empty.
-    private func transcribeWithSFSpeechRecognizer(audioURL: URL) async -> String? {
-        guard let recognizer = speechRecognizer, recognizer.isAvailable else {
-            print("Apple Speech recognizer not available")
-            return nil
-        }
-
-        let request = SFSpeechURLRecognitionRequest(url: audioURL)
-        request.requiresOnDeviceRecognition = true
-
-        return await withCheckedContinuation { continuation in
-            var hasResumed = false
-            recognizer.recognitionTask(with: request) { result, error in
-                guard !hasResumed else { return }
-
-                if let error = error {
-                    print("Apple Speech error: \(error.localizedDescription)")
-                    hasResumed = true
-                    continuation.resume(returning: nil)
-                    return
-                }
-
-                guard let result = result else { return }
-
-                if result.isFinal {
-                    hasResumed = true
-                    let segments = result.bestTranscription.segments
-                    let formatted = TranscriptFormatter.format(sfSegments: segments)
-                    let text = formatted.isEmpty ? result.bestTranscription.formattedString : formatted
-                    print("Apple Speech transcription successful: \(text.count) characters")
-                    continuation.resume(returning: text.isEmpty ? nil : text)
-                }
-            }
-        }
+        return nil
     }
 }
 #endif

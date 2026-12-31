@@ -28,40 +28,22 @@ class CalendarManager: ObservableObject {
     // MARK: - Authorization
 
     func checkStatus() -> PermissionStatus {
-        if #available(macOS 14.0, *) {
-            switch EKEventStore.authorizationStatus(for: .event) {
-            case .fullAccess: return .granted
-            case .denied, .restricted: return .denied
-            default: return .notDetermined
-            }
-        } else {
-            switch EKEventStore.authorizationStatus(for: .event) {
-            case .authorized: return .granted
-            case .denied, .restricted: return .denied
-            default: return .notDetermined
-            }
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess: return .granted
+        case .denied, .restricted: return .denied
+        default: return .notDetermined
         }
     }
 
     func requestAccess() async -> Bool {
         do {
-            if #available(macOS 14.0, *) {
-                let granted = try await store.requestFullAccessToEvents()
-                authorizationStatus = granted ? .granted : .denied
-                if granted {
-                    refreshEvents()
-                    startIdleTimer()
-                }
-                return granted
-            } else {
-                let granted = try await store.requestAccess(to: .event)
-                authorizationStatus = granted ? .granted : .denied
-                if granted {
-                    refreshEvents()
-                    startIdleTimer()
-                }
-                return granted
+            let granted = try await store.requestFullAccessToEvents()
+            authorizationStatus = granted ? .granted : .denied
+            if granted {
+                refreshEvents()
+                startIdleTimer()
             }
+            return granted
         } catch {
             authorizationStatus = .denied
             return false
