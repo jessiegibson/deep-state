@@ -120,75 +120,117 @@ Then update the Support URL field in App Store Connect. No binary change needed.
 
 ---
 
-## 5. Guideline 2.1 — screen-recording questionnaire — NEEDS A REPLY
+## 5. Guideline 2.1 — screen-recording questionnaire — REWRITTEN 2026-12-17
 
-Apple asked six questions. Draft answers below, based on what the code actually does —
-**check each one against the shipping build before sending.**
+Rewritten against `main` at ff2d547 plus the 2026-12-17 onboarding and privacy policy
+changes. The earlier draft was wrong on two points after PR #17 and PR #22 merged
+(2026-11-11): it said Audio Only uses no screen capture, and it said the app takes no
+screenshots. Both are now false. If the earlier draft was already sent, open the reply
+with the correction line below so the answers and the binary never disagree.
 
+Replace `PRIVACY_POLICY_URL` with the published privacy page before sending.
+
+> **Correction to our earlier reply.** Since our previous answers, the build under
+> review adds two features that use the same macOS Screen & System Audio Recording
+> permission: optional screenshots, and capture of device audio in Audio Only mode. The
+> answers below describe the current build in full and replace our earlier answers.
+>
 > **Please describe all app features which use screen recording.**
 >
-> Screen recording is used by exactly one feature: the app's "Screen + Audio" recording
-> mode. When the user starts a recording in that mode, the app uses ScreenCaptureKit to
-> capture the display the user selects, together with system audio, into a single
-> QuickTime movie. It is one of two recording modes; the other, "Audio Only", does not
-> use screen recording at all. Recording only ever begins from an explicit user action and
-> stops when the user stops it. There is no background, hidden, or automatic capture.
+> Three user-started features use the macOS Screen & System Audio Recording permission:
+>
+> 1. Screen recording. In "Screen + Audio" mode the app uses ScreenCaptureKit to record
+>    a video of the display the user selects, saved as a QuickTime movie.
+> 2. Screenshots. Off by default. When the user turns Screenshots on, the app saves a
+>    still JPEG image of the display at an interval the user picks (15 seconds to
+>    5 minutes) while a recording is running, in either mode. The user can also extract
+>    still images from the video of a screen recording they already saved.
+> 3. Device audio. In both modes the app captures the sound playing on the Mac, such as
+>    the other participants on a call, so a call recorded on headphones includes both
+>    sides. In "Audio Only" mode macOS requires a screen capture stream to deliver this
+>    audio. The app runs that stream at 320x180 and about 1 frame per second, extracts the
+>    audio, and discards the video. No video is saved in Audio Only mode.
+>
+> Every feature starts only when the user presses Record and stops when they press Stop.
+> There is no background, hidden, or automatic capture. The permission is optional: if
+> the user declines, Audio Only still records the microphone, and the onboarding screen
+> says so.
 >
 > **What data does the app collect via screen recording?**
 >
-> A video file of the display the user chose, plus the accompanying system audio, for the
-> duration of the recording. Nothing else is derived from the video — no OCR, no analysis,
-> no screenshots, no metadata extraction. The audio track is used to produce a text
-> transcript.
+> Only what the user chose to record, saved as files in the user's own storage:
+>
+> - A video file of the selected display (Screen + Audio mode).
+> - JPEG still images of the display, if Screenshots is on, with a JSON file listing
+>   their capture times.
+> - The sound playing on the Mac, mixed with the microphone into the recording's audio
+>   file and used to produce a text transcript on the device.
+>
+> The app does not analyze screen content. There is no text recognition, no image
+> recognition, and no metadata extraction. The only processing of screenshot pixels is
+> a duplicate check: each new screenshot is reduced to a 16x16 grayscale thumbnail and
+> compared with the last one kept, on the device, so an unchanged slide is not saved
+> hundreds of times. The check answers only "did the screen change". The thumbnail is
+> never stored or transmitted.
 >
 > **For what purposes are you collecting this information?**
 >
-> Solely to give the user a record of their own meeting. The video is saved as a file the
-> user can play back, and the audio is transcribed to text so the user has a searchable
-> written record. The app is a personal meeting-notes tool; the recording exists for the
-> user's own later reference. We do not use it for any other purpose — no analytics, no
-> advertising, no model training, no profiling.
+> Solely to give the user a record of their own meeting: a video and stills they can
+> review, and a searchable transcript of both sides of the conversation. The app is a
+> personal meeting-notes tool. We do not use the data for analytics, advertising, model
+> training, or profiling, and we never receive it.
 >
 > **Will the data be shared with any third parties?**
 >
-> No. Screen recordings never leave the user's device or their own iCloud account. The app
-> has no backend server and we receive no user content. Transcription runs on-device via
-> WhisperKit; the video itself is never uploaded anywhere. [If the optional LLM summary
-> feature ships enabled, add: the optional AI summary feature sends only the text
-> transcript — never audio or video — to an AI provider the user configures with their own
-> API key, and it is off unless the user turns it on.]
+> No. Screen recordings, screenshots, and audio never leave the user's Mac or their own
+> iCloud Drive. The app has no backend server and we receive no user content.
+> Transcription runs on the device. The app has one optional feature, AI summaries, which
+> is off until the user adds their own API key for a provider they choose. When the user
+> presses the summary button for a specific transcript, the app sends the text of that
+> transcript only, never audio, video, or screenshots, to that provider. Choosing the
+> local Ollama option keeps even the transcript on the Mac.
 >
 > **Where will this information be stored?**
 >
-> Only where the user chooses: either a local folder they pick with the system file picker,
-> or the app's own iCloud Drive container in the user's personal iCloud account. Files are
-> written as ordinary files (`video.mov`, `audio.m4a`, `transcript.md`) in a
-> timestamped folder. The user can move or delete them at any time using Finder. We have no
-> access to either location.
+> Only where the user chooses during setup: a local folder they pick with the system file
+> picker, or the app's own container in the user's personal iCloud Drive. Each recording
+> gets its own timestamped folder of ordinary files (video, audio, transcript, and a
+> `screenshots` folder when used). The user can move or delete them in Finder at any
+> time. We have no access to either location.
 >
-> **Which are the relevant sections of your privacy policy?** / **Please quote the specific
-> language.**
+> **Which are the relevant sections of your privacy policy?**
 >
-> [Fill in once the privacy policy is published — see below.]
+> "What the app records", with its subsections "Device audio (Mac only)", "Screen
+> recordings (Mac only)", and "Screenshots (Mac only)", plus "Optional AI summaries" and
+> "Sharing with third parties". PRIVACY_POLICY_URL
+>
+> **Please quote the specific language.**
+>
+> From "Device audio (Mac only)": "In Audio Only mode the app uses that permission for
+> sound alone: macOS requires a small screen capture stream to deliver the audio, and the
+> app discards that stream once the audio is extracted. No video is saved."
+>
+> From "Screen recordings (Mac only)": "The screen recording is never transmitted to us
+> or to any third party, and we have no ability to access it. We do not analyze the
+> contents of your screen recordings: no text recognition, no image recognition, nothing
+> read from what is shown on screen."
+>
+> From "Screenshots (Mac only)": "Screenshots are off unless you turn them on. [...] This
+> comparison detects only whether the screen changed. It does not read text, recognize
+> faces, or identify anything shown on screen. [...] They are never transmitted to us or
+> to any third party."
+>
+> From "Optional AI summaries": "Your audio, video, and screenshots are never sent. Only
+> the text."
 
-### Privacy policy needs screen-recording language
+### Check before sending
 
-There is no privacy policy in the repo, and the last two questions cannot be answered
-without one. It needs a section that explicitly names screen recording. Suggested text:
-
-> **Screen recordings.** When you choose "Screen + Audio" mode, Deep State records the
-> display you select and the audio playing on your Mac, and saves it as a video file. This
-> recording is stored only in the location you choose — a folder on your Mac, or your own
-> iCloud Drive. It is never transmitted to us or to any third party, and we have no ability
-> to access it. We do not analyze the contents of your screen recordings for any purpose.
-> Recording starts only when you start it and stops when you stop it. You may delete your
-> recordings at any time by deleting the files. We retain no copy, because we never receive
-> one.
-
-Publish it at a stable URL, put that URL in the App Store Connect Privacy Policy field,
-then quote the paragraph above in the 2.1 reply.
-
----
+- Every quote above matches `docs/PRIVACY.md` word for word. If the policy changes,
+  re-quote it.
+- The published privacy page shows the 17 December 2026 version, not the August one.
+- `ScreenRecorder.audioOnlyCapture` still runs at 320x180, about 1 fps. If someone changes
+  it, update answer 1.
+- Screenshots still default to OFF (`ScreenshotCapture.isEnabled = false`).
 
 ## Order of operations
 

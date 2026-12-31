@@ -1,10 +1,10 @@
 # Privacy Policy
 
-**Last updated: 24 August 2026**
+**Last updated: 17 December 2026**
 
 This policy explains what Deep State Meeting Agent ("the app") does with your information. It applies to the app on macOS, iOS, and iPadOS, published by Solo AI ("we", "us").
 
-**The short version.** The app has no user accounts and no server of ours. Your audio recordings, screen recordings, and transcripts are written as files to a location you choose — a folder on your device, or your own iCloud Drive. We do not collect them, cannot access them, and never see them. There is no analytics, no advertising, and no tracking of any kind.
+**The short version.** The app has no user accounts and no server of ours. Your audio recordings, screen recordings, screenshots, and transcripts are written as files to a location you choose — a folder on your device, or your own iCloud Drive. We do not collect them, cannot access them, and never see them. There is no analytics, no advertising, and no tracking of any kind.
 
 ## Information we collect
 
@@ -12,19 +12,45 @@ This policy explains what Deep State Meeting Agent ("the app") does with your in
 
 Everything described below is data the app creates and stores *on your own device or in your own iCloud account*, under your control.
 
-## Screen recordings
+## What the app records
 
-When you choose **Screen + Audio** mode on a Mac, Deep State Meeting Agent records the display you select and the audio playing on your Mac, and saves it as a video file. This recording is stored only in the location you choose — a folder on your Mac, or your own iCloud Drive. It is never transmitted to us or to any third party, and we have no ability to access it. We do not analyze the contents of your screen recordings for any purpose: no text recognition, no image analysis, no extraction of anything shown on screen. Recording starts only when you start it and stops when you stop it; the app cannot record your screen in the background or without your knowledge, and macOS displays its own recording indicator whenever capture is active. You may delete your screen recordings at any time by deleting the files. We retain no copy, because we never receive one.
+The app records only after you press Record, and stops when you press Stop. It cannot record in the background or without your knowledge. On a Mac, macOS shows its own indicator whenever the microphone or screen capture is active. Each recording is saved in its own folder, in the location you choose: a folder on your device, or your own iCloud Drive.
 
-Screen recording is a Mac-only feature. The iPhone and iPad versions of the app do not record the screen at all.
+There are four separate kinds of capture. Each one is described below.
 
-## Audio recordings and transcripts
+### Microphone audio
 
-The app records audio through your microphone, and in Screen + Audio mode also captures the audio playing on your Mac. That audio is saved as a file alongside the recording.
+The app records your voice through your device's microphone. This requires microphone permission. The audio is saved as a file in the recording's folder and used to produce a transcript.
 
-To produce a transcript, the audio is processed by a speech recognition model that runs **on your device**. The audio is not uploaded for transcription. The app also uses Apple's built-in speech recognition to show a live transcript while you record; that is handled by the operating system under Apple's own privacy terms, and we receive nothing from it.
+### Device audio (Mac only)
+
+On a Mac, the app also captures the sound playing on your computer, such as other people speaking on a video call. It does this in both Audio Only and Screen + Audio modes, so a call recorded on headphones includes both sides of the conversation. Device audio is mixed with your microphone audio into the saved audio file.
+
+macOS grants device audio through its Screen & System Audio Recording permission. In Audio Only mode the app uses that permission for sound alone: macOS requires a small screen capture stream to deliver the audio, and the app discards that stream once the audio is extracted. No video is saved. If you deny the permission, Audio Only records your microphone alone.
+
+### Screen recordings (Mac only)
+
+When you choose **Screen + Audio** mode, the app records a video of the display you select, together with your microphone and device audio, and saves it as a video file. The screen recording is never transmitted to us or to any third party, and we have no ability to access it. We do not analyze the contents of your screen recordings: no text recognition, no image recognition, nothing read from what is shown on screen.
+
+### Screenshots (Mac only)
+
+Screenshots are off unless you turn them on. When on, the app saves a still image of the display at the interval you pick, from every 15 seconds to every 5 minutes, while you record in either mode. You can also create screenshots later from the video of a saved screen recording, in your Library.
+
+To avoid saving hundreds of identical images when a slide stays on screen, the app compares each new screenshot with the last one it kept, using a 16 by 16 pixel grayscale thumbnail, on your device. This comparison detects only whether the screen changed. It does not read text, recognize faces, or identify anything shown on screen. Screenshots are saved as JPEG images in a screenshots folder inside the recording's folder, with a list of their capture times. They are never transmitted to us or to any third party.
+
+Screenshots use the same macOS Screen & System Audio Recording permission as screen recordings.
+
+### iPhone and iPad
+
+On iPhone and iPad, the app records microphone audio only. It does not record the screen, take screenshots, or capture device audio.
+
+## Transcripts
+
+To produce a transcript, the recorded audio is processed by a speech recognition model that runs **on your device**. If that model is unavailable, the app uses Apple's built-in speech recognition, set to run on your device only. Your audio is not uploaded for transcription.
 
 Transcripts are saved as plain Markdown text files next to the recording.
+
+You may delete any recording, screenshot, or transcript at any time by deleting its files. We retain no copy, because we never receive one.
 
 ## Calendar information
 
@@ -59,7 +85,7 @@ The app can generate a written summary of a transcript using an external AI prov
 When you explicitly ask for a summary of a specific transcript:
 
 - The **text of that transcript** is sent to the provider you selected — currently one of Anthropic, OpenAI, Google Gemini, Moonshot (KIMI), or a local Ollama instance.
-- **Your audio and video are never sent** — only the text.
+- **Your audio, video, and screenshots are never sent.** Only the text.
 - Nothing is sent unless you press the button for that specific transcript.
 - The provider's handling of that text is governed by their privacy policy and your agreement with them, not ours. We are not a party to it and receive nothing.
 

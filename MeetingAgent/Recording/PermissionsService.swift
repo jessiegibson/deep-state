@@ -56,7 +56,6 @@ enum PermissionsService {
     }
 
     static func screenRecordingStatus() -> PermissionStatus {
-        guard #available(macOS 14.0, *) else { return .granted }
         if CGPreflightScreenCaptureAccess() { return .granted }
         return hasRequestedScreenRecording ? .denied : .notDetermined
     }
@@ -71,7 +70,6 @@ enum PermissionsService {
     /// makes a GRANT button look dead.
     @discardableResult
     static func requestScreenRecording() -> Bool {
-        guard #available(macOS 14.0, *) else { return true }
         if CGPreflightScreenCaptureAccess() { return true }
 
         if hasRequestedScreenRecording {
