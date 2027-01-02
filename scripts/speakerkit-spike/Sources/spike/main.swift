@@ -79,7 +79,12 @@ let transcribeSeconds = Date().timeIntervalSince(t0)
 print(String(format: "Transcribed in %.1f s", transcribeSeconds))
 
 print("Loading SpeakerKit ...")
-let speakerKit = try await SpeakerKit(PyannoteConfig(download: true, verbose: false, load: true))
+let speakerKit = try await SpeakerKit(PyannoteConfig(
+    modelRepo: "argmaxinc/speakerkit-coreml",
+    download: true,
+    load: true,
+    verbose: false
+))
 let options = PyannoteDiarizationOptions(numberOfSpeakers: args.speakers)
 let t1 = Date()
 let diarization = try await speakerKit.diarize(audioArray: audio, options: options)
@@ -94,7 +99,9 @@ md += String(format: "Audio %.0f s, transcribe %.1f s, diarize %.1f s, total %.1
              seconds, transcribeSeconds, diarizeSeconds, Date().timeIntervalSince(started))
 md += "Mark each turn right or wrong by ear. Target: 18 of 20 right.\n\n"
 for t in merged {
-    md += "**Speaker \(t.speaker + 1)** [\(clock(t.start))]: \(t.text)\n\n"
+    // -1 means SpeakerKit matched no voice to these words.
+    let label = t.speaker < 0 ? "Unknown" : "Speaker \(t.speaker + 1)"
+    md += "**\(label)** [\(clock(t.start))]: \(t.text)\n\n"
 }
 
 let outURL = URL(fileURLWithPath: args.audioPath).deletingPathExtension().appendingPathExtension("speakers.md")
