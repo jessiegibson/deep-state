@@ -170,6 +170,7 @@ See `documentation/INFO_PLIST_URGENT.md` for permission setup details.
 ## Repository Rules
 
 - Never commit audits, reports, or research notes to GitHub. Save them in `reports/` or `research_notes/` (both git-ignored) and send them to the user directly.
+- Every feature has a file in `features/`, listed in `features/README.md`. Save the exact requirement there before building, and update the file in the same PR that ships, changes or removes the feature. Keep this out of `docs/`, which holds the public support site.
 
 ## Documentation
 
