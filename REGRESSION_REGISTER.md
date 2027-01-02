@@ -775,6 +775,22 @@ Audio recording from the menu bar and check that it is saved and the orange mic 
 out. Then pause a recording, stop it while paused, and check the video isn't doubled. Then press
 RESUME and STOP in quick succession and check that the screen-capture indicator goes out.
 
+### L25. The test host did real launch work — GUARDED 2026-12-30, cause not confirmed
+
+`MeetingAgentTests` runs inside the app (`TEST_HOST`), so `xcodebuild test` launches the real
+app, and `MeetingManager.init` starts loading WhisperKit. WhisperKit caches models in
+`~/Documents/huggingface`. A sandboxed build gets its container's Documents, but a build with
+`CODE_SIGNING_ALLOWED=NO` has no sandbox and reaches the user's real folder, which macOS
+protects with a prompt. The factory worker builds that way, and a run there on 2026-12-30 stopped
+with a popup on screen and "The test runner timed out while preparing to run tests". The popup's
+text was not recorded, so the Documents prompt is the likely cause, not a proven one.
+
+- Launch work that can prompt goes behind `TestHost.isActive`. Under test the app shows a
+  placeholder window and does not load WhisperKit.
+
+**Guard:** by hand. Run the tests with `CODE_SIGNING_ALLOWED=NO` and check that no prompt
+appears. Then launch the app normally and check that the UI comes up and the AI model loads.
+
 ---
 
 ## Part 2 — Chronological changelog

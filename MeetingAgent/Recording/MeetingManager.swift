@@ -255,9 +255,12 @@ class MeetingManager {
         // no idea what the prompt is for, and App Review reads a cold-start TCC
         // prompt as an unjustified request.
 
-        // Start loading the AI model in the background.
-        Task { await setupEngine() }
-        print("WhisperKit setup started")
+        // Start loading the AI model in the background. Not under test: WhisperKit caches
+        // models in ~/Documents, which prompts when the build is unsandboxed (L25).
+        if !TestHost.isActive {
+            Task { await setupEngine() }
+            print("WhisperKit setup started")
+        }
         
         print("MeetingManager init completed")
     }
