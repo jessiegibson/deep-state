@@ -160,7 +160,7 @@ struct OnboardingView: View {
         permissionStep(
             icon: "calendar",
             title: "CALENDAR",
-            description: "Lets Deep State title recordings from the meeting on your calendar and suggest speaker names from its attendees.\nmacOS will ask for your permission next.",
+            description: "Lets Deep State title recordings from the meetings on your calendar, and start recording when a meeting you pick begins.\nmacOS will ask for your permission next.",
             isGranted: calendarGranted
         )
     }

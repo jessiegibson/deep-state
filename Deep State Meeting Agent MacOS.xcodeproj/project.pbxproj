@@ -584,7 +584,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Deep State Meeting Agent";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Access your calendar to automatically title recordings and suggest speaker names from attendees.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Deep State reads your calendar to title recordings, and to start recording when a meeting you pick begins.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Deep State records your voice through the microphone so your meetings are saved and transcribed on this Mac.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Deep State turns your recorded meeting audio into a transcript on this device.";
@@ -652,7 +652,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Deep State Meeting Agent";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Access your calendar to automatically title recordings and suggest speaker names from attendees.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Deep State reads your calendar to title recordings, and to start recording when a meeting you pick begins.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Deep State records your voice through the microphone so your meetings are saved and transcribed on this Mac.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Deep State turns your recorded meeting audio into a transcript on this device.";
