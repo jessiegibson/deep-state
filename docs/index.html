@@ -61,9 +61,9 @@
       </thead>
       <tbody>
         <tr><td>Microphone</td><td>Recording meeting audio</td><td>The app can't record. This one is required.</td></tr>
-        <tr><td>Screen Recording <em>(Mac)</em></td><td>Capturing the screen you pick in Screen&nbsp;+&nbsp;Audio mode</td><td>Audio Only mode still works.</td></tr>
-        <tr><td>Speech Recognition</td><td>Showing a live transcript while you record</td><td>You still get a full transcript after recording ends.</td></tr>
-        <tr><td>Calendar</td><td>Naming recordings after the meeting on your calendar and suggesting speaker names from attendees</td><td>You name recordings yourself.</td></tr>
+        <tr><td>Screen &amp; System Audio Recording <em>(Mac)</em></td><td>Recording the screen you pick, saving screenshots, and recording the other people on a call</td><td>Audio&nbsp;Only mode still records your microphone.</td></tr>
+        <tr><td>Speech Recognition</td><td>Turning your recorded audio into a transcript on your device</td><td>The app's own speech model still writes the transcript.</td></tr>
+        <tr><td>Calendar <em>(Mac)</em></td><td>Titling a recording after a meeting on your calendar, and starting a recording when a meeting you pick begins</td><td>You title and start recordings yourself.</td></tr>
       </tbody>
     </table>
   </div>
@@ -75,10 +75,11 @@
     <div class="body">
       <p>Wherever you chose during setup — either a folder on your device, or the app's iCloud Drive folder. Each recording becomes its own folder named with the date and time, containing:</p>
       <ul>
-        <li><code>transcript.md</code> — the title, date, your notes, and the transcript</li>
+        <li><code>transcript.md</code> — the title, date, your notes, the transcript, and the AI summary if you ran one</li>
         <li><code>audio.m4a</code> — the recorded audio</li>
         <li><code>video.mov</code> — the screen recording, if you used Screen&nbsp;+&nbsp;Audio mode</li>
-        <li><code>Summarization_transcript.md</code> — only if you generated an AI summary</li>
+        <li><code>screenshots</code> and <code>screenshots.json</code> — your screenshots and their capture times, if you saved any</li>
+        <li><code>transcript.previous.md</code> — the older transcript, if you transcribed the recording again</li>
       </ul>
       <p>These are normal files. You can open, move, back up, or delete them in Finder or the Files app without going through the app at all.</p>
     </div>
@@ -103,7 +104,7 @@
   <details>
     <summary>The first recording is stuck on preparing or transcribing</summary>
     <div class="body">
-      <p>The first time you transcribe anything, the app downloads its speech model — a large file, and it only happens once. On a slow or intermittent connection this can time out. Connect to Wi-Fi and try again; the app will pick up where it left off.</p>
+      <p>The first time you open the app, it downloads its speech model. The file is large, and a slow connection can interrupt the download. Connect to Wi-Fi, then quit and reopen the app to try again.</p>
       <p>After the model is on your device, transcription works with no network connection at all.</p>
     </div>
   </details>
@@ -111,7 +112,7 @@
   <details>
     <summary>My screen recording has no sound, or the wrong sound</summary>
     <div class="body">
-      <p>Screen&nbsp;+&nbsp;Audio mode captures the audio playing on your Mac and your microphone as separate sources, then mixes them. If one is missing, check in the app that both are switched on before you start recording.</p>
+      <p>Screen&nbsp;+&nbsp;Audio mode captures the audio playing on your Mac and your microphone as separate sources, then mixes them. If the call is missing, switch to Audio&nbsp;Only, check that Call Audio shows Included, then switch back. That setting applies to both modes. If your voice is missing, check the microphone permission.</p>
       <p>If you're on Bluetooth headphones, be aware that macOS switches audio modes when a microphone becomes active, which can change the recording quality mid-call. Wired headphones or your Mac's built-in microphone avoid this entirely.</p>
     </div>
   </details>
@@ -135,7 +136,7 @@
   <details>
     <summary>What is the AI summary, and does it send my transcript somewhere?</summary>
     <div class="body">
-      <p>It's optional and off unless you set it up. If you add your own API key for an AI provider, you can ask the app to summarize a transcript you choose. When you do, the <strong>text of that transcript</strong> is sent to the provider you picked — never your audio or video.</p>
+      <p>It's optional and off unless you set it up. If you add your own API key for an AI provider, you can ask the app to summarize a transcript you choose. When you do, the <strong>text of that transcript file</strong>, including its title and your meeting notes, is sent to the provider you picked. Your audio, video, and screenshots are never sent.</p>
       <p>If you'd rather nothing leave your device, either don't configure a key, or choose the local Ollama option, which runs on your own machine. Full detail is in the <a href="privacy.html#ai">Privacy Policy</a>.</p>
     </div>
   </details>
@@ -143,7 +144,7 @@
   <details>
     <summary>How do I delete a recording, and does that delete your copy?</summary>
     <div class="body">
-      <p>Delete the recording's folder in Finder or the Files app, or remove it from within the app. There is no copy of ours to delete — your recordings never reach us. See <a href="privacy.html">Privacy Policy</a>.</p>
+      <p>Delete the recording's folder in Finder or the Files app. The app itself has no delete button. There is no copy of ours to delete — your recordings never reach us. See <a href="privacy.html">Privacy Policy</a>.</p>
     </div>
   </details>
 

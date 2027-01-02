@@ -23,7 +23,7 @@
 
 <main class="wrap">
 
-  <p class="updated">Last updated: 17 December 2026</p>
+  <p class="updated">Last updated: 1 January 2027</p>
 
   <p>This policy explains what Deep State Meeting Agent ("the app") does with your information. It applies to the app on macOS, iOS, and iPadOS, published by Solo AI ("we", "us").</p>
 
@@ -36,22 +36,22 @@
   <p>Everything described below is data the app creates and stores <em>on your own device or in your own iCloud account</em>, under your control.</p>
 
   <h2 id="what-we-record">What the app records</h2>
-  <p>The app records only after you press Record, and stops when you press Stop. It cannot record in the background or without your knowledge. On a Mac, macOS shows its own indicator whenever the microphone or screen capture is active. Each recording is saved in its own folder, in the location you choose: a folder on your device, or your own iCloud Drive.</p>
+  <p>The app records only after you tell it to. You press Record, or on a Mac you mark one meeting from your calendar for auto-start, and recording begins when that meeting begins. During the last minute before an auto-start, the Record screen shows a countdown with a Cancel button. Recording continues while you use other apps, and stops when you press Stop. On a Mac, macOS shows its own indicator whenever the microphone or screen capture is active. Each recording is saved in its own folder, in the location you choose: a folder on your device, or your own iCloud Drive.</p>
   <p>There are four separate kinds of capture. Each one is described below.</p>
 
   <h3 id="microphone">Microphone audio</h3>
   <p>The app records your voice through your device's microphone. This requires microphone permission. The audio is saved as a file in the recording's folder and used to produce a transcript.</p>
 
   <h3 id="device-audio">Device audio (Mac only)</h3>
-  <p>On a Mac, the app also captures the sound playing on your computer, such as other people speaking on a video call. It does this in both Audio&nbsp;Only and Screen&nbsp;+&nbsp;Audio modes, so a call recorded on headphones includes both sides of the conversation. Device audio is mixed with your microphone audio into the saved audio file.</p>
+  <p>On a Mac, the app also captures the sound playing on your computer, such as other people speaking on a video call. It does this in both Audio&nbsp;Only and Screen&nbsp;+&nbsp;Audio modes, so a call recorded on headphones includes both sides of the conversation. To record your microphone alone, set Call Audio to Mic Only before you record. Device audio is mixed with your microphone audio into the saved audio file.</p>
   <p>macOS grants device audio through its Screen &amp; System Audio Recording permission. In Audio&nbsp;Only mode the app uses that permission for sound alone: macOS requires a small screen capture stream to deliver the audio, and the app discards that stream once the audio is extracted. No video is saved. If you deny the permission, Audio&nbsp;Only records your microphone alone.</p>
 
   <h3 id="screen-recording">Screen recordings (Mac only)</h3>
   <p>When you choose <strong>Screen&nbsp;+&nbsp;Audio</strong> mode, the app records a video of the display you select, together with your microphone and device audio, and saves it as a video file. The screen recording is never transmitted to us or to any third party, and we have no ability to access it. We do not analyze the contents of your screen recordings: no text recognition, no image recognition, nothing read from what is shown on screen.</p>
 
   <h3 id="screenshots">Screenshots (Mac only)</h3>
-  <p>Screenshots are off unless you turn them on. When on, the app saves a still image of the display at the interval you pick, from every 15 seconds to every 5 minutes, while you record in either mode. You can also create screenshots later from the video of a saved screen recording, in your Library.</p>
-  <p>To avoid saving hundreds of identical images when a slide stays on screen, the app compares each new screenshot with the last one it kept, using a 16 by 16 pixel grayscale thumbnail, on your device. This comparison detects only whether the screen changed. It does not read text, recognize faces, or identify anything shown on screen. Screenshots are saved as JPEG images in a <code>screenshots</code> folder inside the recording's folder, with a list of their capture times. They are never transmitted to us or to any third party.</p>
+  <p>Automatic screenshots are off unless you turn them on. When on, the app saves a still image of the display at the interval you pick, from every 15 seconds to every 5 minutes, while you record in either mode. During a recording you can also save a single screenshot with the Capture Now button or the Control-Command-S shortcut, even when automatic screenshots are off. You can create screenshots later from the video of a saved screen recording, in your Library.</p>
+  <p>To avoid saving hundreds of identical images when a slide stays on screen, the app compares each automatic screenshot with the last one it kept, using a 16 by 16 pixel grayscale thumbnail, on your device. This comparison detects only whether the screen changed. It does not read text, recognize faces, or identify anything shown on screen. Screenshots are saved as JPEG images in a <code>screenshots</code> folder inside the recording's folder, with a list of their capture times. They are never transmitted to us or to any third party.</p>
   <p>Screenshots use the same macOS Screen &amp; System Audio Recording permission as screen recordings.</p>
 
   <h3 id="ios">iPhone and iPad</h3>
@@ -63,7 +63,8 @@
   <p>You may delete any recording, screenshot, or transcript at any time by deleting its files. We retain no copy, because we never receive one.</p>
 
   <h2>Calendar information</h2>
-  <p>If you grant calendar access, the app reads events from your calendar so it can suggest a title for a recording and offer attendee names as speaker labels. This is read on your device, used immediately, and never transmitted anywhere. If you decline calendar access, the rest of the app works normally and you title recordings yourself.</p>
+  <p>Calendar access is optional, and only the Mac app asks for it. If you grant it, the app reads the events left in your day and lists each one's title and start time. You can pick an event to title a recording, or mark one for auto-start. The app does not show, save, or send the names of the people invited.</p>
+  <p>Your calendar is read on your device and is never sent to us. If you use an event's title for a recording, the app saves that title in the transcript file. If you decline calendar access, the rest of the app works normally, and you title and start recordings yourself.</p>
 
   <h2>Where your files are stored</h2>
   <p>You choose the storage location when you first set up the app, and can change it at any time in Storage Settings:</p>
@@ -79,7 +80,7 @@
   <h2>Network connections the app makes</h2>
   <p>The app connects to the internet in only two situations:</p>
   <ol>
-    <li><strong>Downloading the transcription model.</strong> The first time you transcribe something, the app downloads the speech recognition model it runs locally. This is a download only — none of your content is sent.</li>
+    <li><strong>Downloading the transcription model.</strong> The app downloads the speech recognition model it runs locally from Hugging Face, the service that hosts it. This starts the first time you open the app. If the app needs Apple's built-in speech recognition instead, your device downloads the speech files for it from Apple. None of your content is sent.</li>
     <li><strong>The optional AI summary feature</strong>, described below, and only if you have set it up and asked for a summary.</li>
   </ol>
   <p>Apart from these, the app does not communicate over the network. It does not phone home, check in, or report usage.</p>
@@ -88,8 +89,8 @@
   <p>The app can generate a written summary of a transcript using an external AI provider. <strong>This feature is off unless you turn it on</strong>, and turning it on requires you to supply your own API key for a provider you have your own relationship with.</p>
   <p>When you explicitly ask for a summary of a specific transcript:</p>
   <ul>
-    <li>The <strong>text of that transcript</strong> is sent to the provider you selected — currently one of Anthropic, OpenAI, Google Gemini, Moonshot (KIMI), or a local Ollama instance.</li>
-    <li><strong>Your audio, video, and screenshots are never sent.</strong> Only the text.</li>
+    <li>The <strong>text of that recording's transcript file</strong> is sent to the provider you selected — currently one of Anthropic, OpenAI, Google Gemini, Moonshot (KIMI), or a local Ollama instance.</li>
+    <li><strong>Your audio, video, and screenshots are never sent.</strong> Only the text of the transcript file, which holds the title, the date, your meeting notes, and the transcript.</li>
     <li>Nothing is sent unless you press the button for that specific transcript.</li>
     <li>The provider's handling of that text is governed by their privacy policy and your agreement with them, not ours. We are not a party to it and receive nothing.</li>
   </ul>
@@ -98,7 +99,7 @@
 
   <h2>Sharing with third parties</h2>
   <p>We do not sell, rent, share, or disclose your information — because we do not have it. There are no advertisers, data brokers, analytics vendors, or partners of any kind receiving anything from this app.</p>
-  <p>The only circumstance in which any of your content reaches a third party is the optional AI summary feature described above, which you must deliberately configure and invoke, and which sends transcript text only.</p>
+  <p>The only circumstance in which any of your content reaches a third party is the optional AI summary feature described above, which you must deliberately configure and invoke, and which sends only the text of the transcript file, including its title and your meeting notes.</p>
 
   <h2>Analytics and tracking</h2>
   <p>None. The app contains no analytics SDK, no crash reporting service of ours, no advertising identifier, and no tracking across apps or websites. We do not build a profile of you.</p>

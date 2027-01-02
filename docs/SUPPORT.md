@@ -34,9 +34,9 @@ The first time you open the app it walks you through the permissions it needs an
 | Permission | What it's used for | If you decline |
 | --- | --- | --- |
 | Microphone | Recording meeting audio | The app can't record. This one is required. |
-| Screen Recording *(Mac)* | Capturing the screen you pick in Screen + Audio mode | Audio Only mode still works. |
-| Speech Recognition | Showing a live transcript while you record | You still get a full transcript after recording ends. |
-| Calendar | Naming recordings after the meeting on your calendar and suggesting speaker names from attendees | You name recordings yourself. |
+| Screen & System Audio Recording *(Mac)* | Recording the screen you pick, saving screenshots, and recording the other people on a call | Audio Only mode still records your microphone. |
+| Speech Recognition | Turning your recorded audio into a transcript on your device | The app's own speech model still writes the transcript. |
+| Calendar *(Mac)* | Titling a recording after a meeting on your calendar, and starting a recording when a meeting you pick begins | You title and start recordings yourself. |
 
 ## Common questions
 
@@ -44,10 +44,11 @@ The first time you open the app it walks you through the permissions it needs an
 
 Wherever you chose during setup — either a folder on your device, or the app's iCloud Drive folder. Each recording becomes its own folder named with the date and time, containing:
 
-- `transcript.md` — the title, date, your notes, and the transcript
+- `transcript.md` — the title, date, your notes, the transcript, and the AI summary if you ran one
 - `audio.m4a` — the recorded audio
 - `video.mov` — the screen recording, if you used Screen + Audio mode
-- `Summarization_transcript.md` — only if you generated an AI summary
+- `screenshots` and `screenshots.json` — your screenshots and their capture times, if you saved any
+- `transcript.previous.md` — the older transcript, if you transcribed the recording again
 
 These are normal files. You can open, move, back up, or delete them in Finder or the Files app without going through the app at all.
 
@@ -65,13 +66,13 @@ macOS and iOS remember your choice, and the app can't ask a second time. Change 
 
 ### The first recording is stuck on preparing or transcribing
 
-The first time you transcribe anything, the app downloads its speech model — a large file, and it only happens once. On a slow or intermittent connection this can time out. Connect to Wi-Fi and try again; the app will pick up where it left off.
+The first time you open the app, it downloads its speech model. The file is large, and a slow connection can interrupt the download. Connect to Wi-Fi, then quit and reopen the app to try again.
 
 After the model is on your device, transcription works with no network connection at all.
 
 ### My screen recording has no sound, or the wrong sound
 
-Screen + Audio mode captures the audio playing on your Mac and your microphone as separate sources, then mixes them. If one is missing, check in the app that both are switched on before you start recording.
+Screen + Audio mode captures the audio playing on your Mac and your microphone as separate sources, then mixes them. If the call is missing, switch to Audio Only, check that Call Audio shows Included, then switch back. That setting applies to both modes. If your voice is missing, check the microphone permission.
 
 If you're on Bluetooth headphones, be aware that macOS switches audio modes when a microphone becomes active, which can change the recording quality mid-call. Wired headphones or your Mac's built-in microphone avoid this entirely.
 
@@ -89,13 +90,13 @@ Large video files can take a while to upload. Check that iCloud Drive isn't paus
 
 ### What is the AI summary, and does it send my transcript somewhere?
 
-It's optional and off unless you set it up. If you add your own API key for an AI provider, you can ask the app to summarize a transcript you choose. When you do, the **text of that transcript** is sent to the provider you picked — never your audio or video.
+It's optional and off unless you set it up. If you add your own API key for an AI provider, you can ask the app to summarize a transcript you choose. When you do, the **text of that transcript file**, including its title and your meeting notes, is sent to the provider you picked. Your audio, video, and screenshots are never sent.
 
 If you'd rather nothing leave your device, either don't configure a key, or choose the local Ollama option, which runs on your own machine. Full detail is in the [Privacy Policy](PRIVACY.md).
 
 ### How do I delete a recording, and does that delete your copy?
 
-Delete the recording's folder in Finder or the Files app, or remove it from within the app. There is no copy of ours to delete — your recordings never reach us. See the [Privacy Policy](PRIVACY.md).
+Delete the recording's folder in Finder or the Files app. The app itself has no delete button. There is no copy of ours to delete — your recordings never reach us. See the [Privacy Policy](PRIVACY.md).
 
 ### Is it legal to record my meetings?
 
